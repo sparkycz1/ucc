@@ -2093,7 +2093,7 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "qrcode", specifier = ">=8.2" },
-    { name = "redis", extras = ["hiredis"], specifier = ">=8.1.0" },
+    { name = "redis", extras = ["hiredis"], specifier = ">=8.2.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.9" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
     { name = "webauthn", specifier = ">=3.0.1" },
