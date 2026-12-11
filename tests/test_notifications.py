@@ -632,7 +632,7 @@ async def test_view_only_account_sees_redacted_webhook_url(
         response = await client.get(path)
         assert response.status_code == 200, path
         assert "s3cr3t-token" not in response.text, path
-        assert "hooks.example.com" in response.text, path
+        assert "https://hooks.example.com/…" in response.text, path
 
 
 async def test_manager_still_sees_full_webhook_url(client, db_session_factory):
