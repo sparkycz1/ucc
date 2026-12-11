@@ -46,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_settings import get_or_create_app_settings
 from app.core.security import decrypt_secret
+from app.core.url_redaction import redact_url_in_text
 from app.db.models.app_settings import AppSettings, SmtpEncryption
 from app.db.models.fabric import Fabric
 from app.db.models.notification_log import (
@@ -357,7 +358,7 @@ async def _send_webhook(
             return NotificationDeliveryStatus.FAILED, f"HTTP {response.status_code}"
         return NotificationDeliveryStatus.SENT, None
     except Exception as exc:  # noqa: BLE001 - logged as a delivery failure, never raised
-        return NotificationDeliveryStatus.FAILED, str(exc)[:2000]
+        return NotificationDeliveryStatus.FAILED, redact_url_in_text(str(exc), url)[:2000]
 
 
 def _delivery_log(

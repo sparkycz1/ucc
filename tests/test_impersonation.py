@@ -198,3 +198,99 @@ async def test_impersonate_button_posts_to_its_own_url_not_the_page_url(
     match = re.search(r'action="(/users/[0-9a-f-]{36}/impersonate)"', row)
     assert match is not None, row
     assert match.group(1) == f"/users/{target.id}/impersonate"
+
+
+async def _make_fabric(db_session_factory: Any, name: str) -> Any:
+    from app.core.security import encrypt_secret
+    from app.db.models.fabric import Fabric
+
+    async with db_session_factory() as db:
+        fabric = Fabric(name=name, api_key_encrypted=encrypt_secret("k"))
+        db.add(fabric)
+        await db.commit()
+        return fabric.id
+
+
+async def test_cannot_impersonate_account_with_permissions_the_admin_lacks(
+    client, login_as, db_session_factory
+):
+    """Signing in as someone must never hand the admin a permission they
+    don't already hold (here: settings.manage)."""
+    target, _ = await _make_user(
+        db_session_factory, username="settings-admin", permissions={Permission.SETTINGS_MANAGE}
+    )
+    await login_as(
+        client,
+        permissions={Permission.USER_IMPERSONATE, Permission.USER_MANAGE},
+        username="limited-impersonator",
+    )
+    csrf_token = await _csrf(client)
+    response = await client.post(
+        f"/users/{target.id}/impersonate", data={"csrf_token": csrf_token}
+    )
+    assert response.status_code == 403
+    assert client.cookies.get(IMPERSONATION_RETURN_COOKIE_NAME) is None
+
+
+async def test_fabric_restricted_admin_cannot_impersonate_wider_scope(
+    client, login_as, db_session_factory
+):
+    """A Fabric-restricted admin can impersonate an account inside their own
+    scope, but not an unrestricted one or one scoped to another Fabric."""
+    from app.services.access_scope import set_fabric_access
+
+    own = await _make_fabric(db_session_factory, "own-fabric")
+    other = await _make_fabric(db_session_factory, "other-fabric")
+
+    unrestricted, _ = await _make_user(
+        db_session_factory, username="sees-everything", permissions={Permission.FABRIC_VIEW}
+    )
+    elsewhere, _ = await _make_user(
+        db_session_factory, username="sees-other", permissions={Permission.FABRIC_VIEW}
+    )
+    inside, _ = await _make_user(
+        db_session_factory, username="sees-own", permissions={Permission.FABRIC_VIEW}
+    )
+    async with db_session_factory() as db:
+        await set_fabric_access(db, elsewhere.id, [other])
+        await set_fabric_access(db, inside.id, [own])
+        await db.commit()
+
+    await login_as(
+        client,
+        permissions={Permission.USER_IMPERSONATE, Permission.FABRIC_VIEW},
+        username="scoped-impersonator",
+        fabric_ids={own},
+    )
+    for blocked in (unrestricted, elsewhere):
+        csrf_token = await _csrf(client)
+        response = await client.post(
+            f"/users/{blocked.id}/impersonate", data={"csrf_token": csrf_token}
+        )
+        assert response.status_code == 403, blocked.username
+
+    csrf_token = await _csrf(client)
+    response = await client.post(f"/users/{inside.id}/impersonate", data={"csrf_token": csrf_token})
+    assert response.status_code == 303
+
+
+async def test_blocked_impersonation_is_audit_logged(client, login_as, db_session_factory):
+    from sqlalchemy import select
+
+    from app.db.models.audit_log import AuditLogEntry, AuditOutcome
+
+    target, _ = await _make_user(
+        db_session_factory, username="role-admin", permissions={Permission.USER_MANAGE}
+    )
+    await login_as(client, permissions={Permission.USER_IMPERSONATE}, username="weak-admin")
+    csrf_token = await _csrf(client)
+    await client.post(f"/users/{target.id}/impersonate", data={"csrf_token": csrf_token})
+
+    async with db_session_factory() as db:
+        entry = (
+            await db.execute(
+                select(AuditLogEntry).where(AuditLogEntry.action == "user.impersonate.denied")
+            )
+        ).scalar_one()
+    assert entry.outcome == AuditOutcome.DENIED
+    assert "user.manage" in entry.summary

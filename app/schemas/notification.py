@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.url_redaction import REDACTED_SUFFIX
 from app.db.models.notification_log import NotificationDeliveryChannel
 from app.db.models.notification_rule import NotificationEventType
 
@@ -46,6 +47,13 @@ class NotificationRuleCreate(BaseModel):
                 raise ValueError("A webhook URL is required when delivering via webhook.")
             if not self.webhook_url.startswith(("http://", "https://")):
                 raise ValueError("The webhook URL must start with http:// or https://.")
+            if self.webhook_url.endswith(REDACTED_SUFFIX):
+                # A view-only account's export shows the URL cut down to
+                # `https://host/…` (app.core.url_redaction); re-importing
+                # that would silently break the rule.
+                raise ValueError(
+                    "The webhook URL is shortened (ends in /…) — paste the full URL."
+                )
 
 
 class NotificationTemplateUpdate(BaseModel):

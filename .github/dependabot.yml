@@ -68,6 +68,14 @@ updates:
     groups:
       docker-compose:
         patterns: ["*"]
+    ignore:
+      # A new Postgres major (18 -> 19) can't read the old data directory:
+      # it needs a pg_upgrade/dump-restore step, and with the
+      # /var/lib/postgresql/<major>/docker layout a plain tag bump starts an
+      # EMPTY cluster next to the existing data. Held on 18.x until that
+      # migration is planned and documented; minor/patch releases still come.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   # Every action pinned by SHA (with the version kept as a trailing
   # comment, e.g. `uses: actions/checkout@<sha>  # v7`) across every

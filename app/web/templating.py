@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from app.core.config import get_settings
+from app.core.url_redaction import redact_url, redact_url_in_text
 from app.core.version import APP_VERSION, get_git_commit
 from app.i18n import get_locale
 from app.i18n import translate as _translate
@@ -55,6 +56,9 @@ def local_time(value: datetime | None, fmt: str = "%Y-%m-%d %H:%M") -> str:
 
 
 templates.env.filters["local_time"] = local_time
+# Webhook URLs carry their own secret — see app.core.url_redaction.
+templates.env.filters["redact_url"] = redact_url
+templates.env.filters["redact_url_in_text"] = redact_url_in_text
 # `UVC.SAV539g.v5.5.45.67.0dda191...` → `5.5.45` (app.releases.versions).
 templates.env.filters["normalize_version"] = normalize_version
 
