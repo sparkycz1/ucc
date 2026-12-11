@@ -4,6 +4,7 @@ the dispatch/send logic in `app.services.notifications`."""
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -565,3 +566,92 @@ async def test_notify_is_noop_when_smtp_disabled(db_session_factory, monkeypatch
         await notify(db, NotificationEventType.FABRIC_SYNC_FAILED, fabric=fabric)
 
     assert sent == []
+
+
+# --- Webhook URL secrecy (app.core.url_redaction) ---------------------------
+
+_SECRET_HOOK = "https://hooks.example.com/services/T000/B000/s3cr3t-token"
+
+
+async def _make_webhook_rule(db_session_factory: Any) -> NotificationRule:
+    async with db_session_factory() as db:
+        rule = NotificationRule(
+            name="secret hook rule",
+            enabled=True,
+            event_types=[NotificationEventType.FABRIC_SYNC_FAILED.value],
+            delivery_channel="webhook",
+            webhook_url=_SECRET_HOOK,
+        )
+        db.add(rule)
+        db.add(
+            NotificationLog(
+                rule_name="secret hook rule",
+                event_type="fabric.sync_failed",
+                channel="webhook",
+                target=_SECRET_HOOK,
+                status="failed",
+                error=f"Client error for url {_SECRET_HOOK}",
+            )
+        )
+        await db.commit()
+        await db.refresh(rule)
+        return rule
+
+
+def test_redact_url_keeps_only_scheme_and_host():
+    from app.core.url_redaction import redact_url
+
+    assert redact_url(_SECRET_HOOK) == "https://hooks.example.com/…"
+    assert redact_url("http://user:pw@10.0.0.5:8443/x?token=1") == "http://10.0.0.5:8443/…"
+    assert redact_url("http://[::1]:9000/hook") == "http://[::1]:9000/…"
+    assert redact_url("not a url") == "…"
+    assert redact_url(None) == ""
+
+
+async def test_history_never_shows_full_webhook_url(client, db_session_factory):
+    await _make_webhook_rule(db_session_factory)
+    response = await client.get("/notifications/history")
+    assert response.status_code == 200
+    assert "s3cr3t-token" not in response.text
+    assert "https://hooks.example.com/…" in response.text
+
+
+async def test_view_only_account_sees_redacted_webhook_url(
+    client, login_as, db_session_factory
+):
+    from app.db.models.role import Permission
+
+    rule = await _make_webhook_rule(db_session_factory)
+    await login_as(client, permissions={Permission.NOTIFICATION_VIEW}, username="viewer")
+
+    for path in (
+        f"/notifications/rules/{rule.id}/edit",
+        f"/notifications/rules/{rule.id}/export",
+        "/notifications/rules/export",
+    ):
+        response = await client.get(path)
+        assert response.status_code == 200, path
+        assert "s3cr3t-token" not in response.text, path
+        assert "https://hooks.example.com/…" in response.text, path
+
+
+async def test_manager_still_sees_full_webhook_url(client, db_session_factory):
+    rule = await _make_webhook_rule(db_session_factory)
+    assert _SECRET_HOOK in (await client.get(f"/notifications/rules/{rule.id}/edit")).text
+    assert _SECRET_HOOK in (await client.get(f"/notifications/rules/{rule.id}/export")).text
+
+
+async def test_importing_a_redacted_webhook_url_is_rejected(client):
+    await client.get("/notifications/rules/import")
+    csrf_token = client.cookies.get("csrftoken")
+    yaml_text = (
+        "name: redacted import\n"
+        "event_types: [fabric.sync_failed]\n"
+        "delivery_channel: webhook\n"
+        "webhook_url: https://hooks.example.com/…\n"
+    )
+    response = await client.post(
+        "/notifications/rules/import", data={"yaml_text": yaml_text, "csrf_token": csrf_token}
+    )
+    assert response.status_code == 422
+    assert "shortened" in response.text

@@ -48,9 +48,11 @@ from app.auth.sessions import (
     start_impersonation,
 )
 from app.core.csrf import verify_csrf
+from app.db.models.audit_log import AuditOutcome
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
+from app.services.access_scope import allowed_fabric_ids
 
 router = APIRouter(dependencies=[Depends(require_permission(Permission.USER_IMPERSONATE))])
 
@@ -90,6 +92,45 @@ async def start_impersonating(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             detail="Can't impersonate an account that can itself impersonate others.",
+        )
+
+    # Impersonating must never hand the admin more than they already hold:
+    # no permission the target has and the admin lacks (a `user.impersonate`
+    # holder without `settings.manage` would otherwise get it by signing in
+    # as someone who has it), and — for a Fabric-restricted admin — no
+    # Fabric outside their own scope (an unrestricted target sees all of
+    # them). Checked against effective permissions, temporary grants
+    # included, on both sides.
+    gained = sorted(
+        p.value for p in Permission if target.has_permission(p) and not admin.has_permission(p)
+    )
+    admin_scope = await allowed_fabric_ids(db, admin)
+    target_scope = await allowed_fabric_ids(db, target) if admin_scope is not None else None
+    wider_scope = admin_scope is not None and (
+        target_scope is None or not target_scope <= admin_scope
+    )
+    if gained or wider_scope:
+        reason = (
+            f"target holds permissions the admin lacks: {', '.join(gained)}"
+            if gained
+            else "target can see Fabrics outside the admin's own scope"
+        )
+        await log_event(
+            db,
+            request=request,
+            action="user.impersonate.denied",
+            summary=f'Blocked "{admin.username}" from impersonating "{target.username}": {reason}',
+            outcome=AuditOutcome.DENIED,
+            target_type="user",
+            target_id=target.id,
+            target_label=target.username,
+        )
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Can't impersonate an account with more access than your own "
+                "(permissions or Fabrics you don't have)."
+            ),
         )
 
     raw_admin_token = request.cookies.get(SESSION_COOKIE_NAME)

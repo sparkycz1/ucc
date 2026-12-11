@@ -26,6 +26,7 @@ from app.auth.dependencies import get_current_user, require_permission
 from app.core import yaml_safety
 from app.core.app_settings import get_or_create_app_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
+from app.core.url_redaction import redact_url
 from app.db.models.fabric import Fabric
 from app.db.models.notification_log import NotificationDeliveryChannel, NotificationLog
 from app.db.models.notification_rule import (
@@ -106,7 +107,23 @@ async def _resolve_custom_template_id(
     return template_id if exists.scalar_one_or_none() is not None else None
 
 
-def _rule_form_context(rule: NotificationRule | None = None) -> dict[str, object]:
+def _can_manage(request: Request) -> bool:
+    user: User = request.state.user
+    return user.has_permission(Permission.NOTIFICATION_MANAGE)
+
+
+def _shown_webhook_url(rule: NotificationRule, *, reveal: bool) -> str:
+    """The rule's webhook URL as a given reader may see it: in full only to
+    an account that can edit the rule, since the URL is usually its own
+    credential (see `app.core.url_redaction`)."""
+    if not rule.webhook_url:
+        return ""
+    return rule.webhook_url if reveal else redact_url(rule.webhook_url)
+
+
+def _rule_form_context(
+    rule: NotificationRule | None = None, *, reveal_webhook_url: bool = True
+) -> dict[str, object]:
     return {
         "event_types": list(NotificationEventType),
         "selected_event_types": [e.value for e in rule.event_type_enums] if rule else [],
@@ -119,7 +136,9 @@ def _rule_form_context(rule: NotificationRule | None = None) -> dict[str, object
         "selected_delivery_channel": (
             rule.delivery_channel if rule else NotificationDeliveryChannel.EMAIL.value
         ),
-        "selected_webhook_url": rule.webhook_url if rule else "",
+        "selected_webhook_url": (
+            _shown_webhook_url(rule, reveal=reveal_webhook_url) if rule else ""
+        ),
     }
 
 
@@ -378,7 +397,7 @@ async def edit_rule_form(
             "csrf_token": csrf_token,
             "test_sent": request.query_params.get("test_sent") is not None,
             "test_error": request.query_params.get("test_error"),
-            **_rule_form_context(rule),
+            **_rule_form_context(rule, reveal_webhook_url=_can_manage(request)),
         },
     )
     if new_cookie:
@@ -538,7 +557,9 @@ async def delete_rule(
 # "update in place." See `wiki/Notifications.md` for the full shape.
 
 
-def _rule_to_yaml_dict(rule: NotificationRule) -> dict[str, Any]:
+def _rule_to_yaml_dict(
+    rule: NotificationRule, *, reveal_webhook_url: bool = True
+) -> dict[str, Any]:
     return {
         "name": rule.name,
         "description": rule.description,
@@ -550,7 +571,11 @@ def _rule_to_yaml_dict(rule: NotificationRule) -> dict[str, Any]:
         },
         "scope": {"fabrics": [f.name for f in rule.fabrics]},
         "delivery_channel": rule.delivery_channel,
-        **({"webhook_url": rule.webhook_url} if rule.webhook_url else {}),
+        **(
+            {"webhook_url": _shown_webhook_url(rule, reveal=reveal_webhook_url)}
+            if rule.webhook_url
+            else {}
+        ),
         **({"template_name": rule.custom_template.name} if rule.custom_template else {}),
     }
 
@@ -637,7 +662,11 @@ async def export_rule(
     request: Request, rule_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
     rule = await _get_rule_or_404(rule_id, db)
-    text = yaml.safe_dump(_rule_to_yaml_dict(rule), sort_keys=False, allow_unicode=True)
+    text = yaml.safe_dump(
+        _rule_to_yaml_dict(rule, reveal_webhook_url=_can_manage(request)),
+        sort_keys=False,
+        allow_unicode=True,
+    )
     return Response(content=text, media_type="application/yaml")
 
 
@@ -654,7 +683,9 @@ async def export_all_rules(request: Request, db: AsyncSession = Depends(get_db))
     )
     rules = result.scalars().all()
     text = yaml.safe_dump(
-        [_rule_to_yaml_dict(r) for r in rules], sort_keys=False, allow_unicode=True
+        [_rule_to_yaml_dict(r, reveal_webhook_url=_can_manage(request)) for r in rules],
+        sort_keys=False,
+        allow_unicode=True,
     )
     return Response(content=text, media_type="application/yaml")
 

@@ -39,12 +39,12 @@
             </td>
             <td>{{ entry.event_type }}</td>
             <td>{{ t(request, "notifications.rule.send_via_webhook") if entry.channel == "webhook" else t(request, "notifications.rule.send_via_email") }}</td>
-            <td>{{ entry.target }}</td>
+            <td>{{ (entry.target | redact_url) if entry.channel == "webhook" else entry.target }}</td>
             <td>
               {% if entry.status == "sent" %}
                 <span class="badge badge-ok">{{ t(request, "notifications.history.status_sent") }}</span>
               {% else %}
-                <span class="badge badge-error" title="{{ entry.error or '' }}">{{ t(request, "notifications.history.status_failed") }}</span>
+                <span class="badge badge-error" title="{{ (entry.error | redact_url_in_text(entry.target)) if entry.channel == "webhook" else (entry.error or '') }}">{{ t(request, "notifications.history.status_failed") }}</span>
               {% endif %}
             </td>
           </tr>

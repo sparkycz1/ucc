@@ -754,6 +754,22 @@ async def oidc_callback(request: Request, db: AsyncSession = Depends(get_db)) ->
 
     claim_name = app_settings.oidc_username_claim
     claim_value = str(claims.get(claim_name) or "").strip()
+    if claim_name == "email" and str(claims.get("email_verified", "")).lower() == "false":
+        # Matching accounts by an e-mail the provider itself says it has
+        # NOT verified would let anyone who can register that address at the
+        # provider sign in as the ucc account with it. Only an explicit
+        # `false` is refused: many providers (Entra ID among them) don't send
+        # `email_verified` at all, for addresses they manage themselves.
+        await log_event(
+            db,
+            request=request,
+            action="user.login",
+            summary=f'Blocked OIDC login: provider marks email="{claim_value}" as unverified',
+            outcome=AuditOutcome.DENIED,
+        )
+        return RedirectResponse(
+            url="/login?oidc_error=no_account", status_code=status.HTTP_303_SEE_OTHER
+        )
     user = await find_user_for_login(db, claim_value) if claim_value else None
     if user is None or not user.is_active or user.auth_provider != AuthProvider.OIDC:
         await log_event(
