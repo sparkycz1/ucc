@@ -5,7 +5,10 @@ own polling interval. See `app/web/static/js/live-updates.js`.
 
 `app.auth.middleware` never runs for WebSocket requests, so this
 re-implements the session-cookie + permission + Fabric-scope check by hand
-before `accept()`. Gated behind `FABRIC_VIEW`: the socket only ever emits a
+before `accept()` — plus an `Origin` check (`_same_origin_host`): browsers
+send cookies on a cross-site WebSocket handshake whenever SameSite allows
+it and no CORS applies to WebSockets, so the handshake itself must refuse a
+page from another host. Gated behind `FABRIC_VIEW`: the socket only ever emits a
 `kind` string telling the client which already-permission-checked panel to
 re-fetch, never inventory data itself.
 
@@ -18,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import uuid
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, WebSocket, status
 from redis.asyncio.client import PubSub
@@ -39,9 +43,36 @@ _POLICY_VIOLATION = status.WS_1008_POLICY_VIOLATION
 _SESSION_MAX_SECONDS = 6 * 60 * 60  # 6 hours
 
 
+def _hostname(value: str) -> str | None:
+    try:
+        return urlsplit(value).hostname
+    except ValueError:
+        return None
+
+
+def _same_origin_host(websocket: WebSocket) -> bool:
+    """Is the handshake's `Origin` the host this app is served on?
+
+    Compared by hostname only, not port: nginx's usual `proxy_set_header
+    Host $host` drops the port, so a port compare would break a deployment
+    on a non-default port, while a different port on the *same* hostname is
+    the same site anyway. A handshake with no `Origin` at all is not a
+    browser (every browser sends one) and still needs the session cookie."""
+    origin = websocket.headers.get("origin")
+    if origin is None:
+        return True
+    host_header = websocket.headers.get("host", "")
+    origin_host = _hostname(origin)
+    own_host = _hostname(f"//{host_header}")
+    return origin_host is not None and origin_host == own_host
+
+
 async def _authenticate(websocket: WebSocket, fabric_id: uuid.UUID) -> Fabric | None:
     """Returns the Fabric if this connection may subscribe to its channel,
     or `None` after already closing the socket with an explanatory reason."""
+    if not _same_origin_host(websocket):
+        await websocket.close(code=_POLICY_VIOLATION, reason="Cross-origin request refused.")
+        return None
     raw_token = websocket.cookies.get(SESSION_COOKIE_NAME)
     if not raw_token:
         await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")

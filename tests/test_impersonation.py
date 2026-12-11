@@ -126,7 +126,9 @@ async def test_impersonation_is_audit_logged(client, db_session_factory):
     )
     csrf_token = await _csrf(client)
     await client.post(f"/users/{target.id}/impersonate", data={"csrf_token": csrf_token})
-    logout_csrf = client.cookies.get("csrftoken")
+    # The CSRF token is bound to the session, which impersonating just
+    # swapped — the browser follows the redirect to a page and gets a new one.
+    logout_csrf = await _csrf(client)
     await client.post("/logout", data={"csrf_token": logout_csrf})
 
     # Log back in as an admin (full permissions) to read the audit log.
