@@ -7,7 +7,7 @@ requires-python = ">=3.14"
 license = { text = "PolyForm-Noncommercial-1.0.0" }
 
 dependencies = [
-    "fastapi>=0.165.2",
+    "fastapi>=0.168.0",
     "uvicorn[standard]>=0.56.0",
     # `openrouter` used to cap this at <2.13 (its 1.x releases up to
     # 1.3.66); 1.3.76+ allows any pydantic 2.x, and Python 3.15 needs a
@@ -69,7 +69,7 @@ dependencies = [
     # above stays only for authlib and openrouter, which import it.
     "httpx2>=2.18.1",
     # TOTP (RFC 6238) generation/verification for two-factor authentication.
-    "pyotp>=2.12.4",
+    "pyotp>=2.12.5",
     # Renders the TOTP enrollment QR code as inline SVG — deliberately used
     # without its optional Pillow/PNG extra, which isn't needed for that.
     "qrcode>=8.2",
@@ -81,14 +81,14 @@ dependencies = [
     # module's own docstring for the (two, as it happens) underlying HTTP
     # libraries these four build on, and how tests inject a mock transport
     # of the matching one.
-    "anthropic>=2.18.0",
+    "anthropic>=2.20.0",
     # Also used for plain OpenAI and any self-hosted "OpenAI-compatible"
     # endpoint (litellm, vLLM, a corporate gateway) — both speak this SDK's
     # exact wire format, differing only in `base_url` and whether a key is
     # required. See `OpenAICompatibleClient`. NOT used for OpenRouter
     # (below) even though OpenRouter's API is also OpenAI-compatible — it
     # has its own dedicated SDK, which is what this app uses for it instead.
-    "openai>=3.66.0",
+    "openai>=3.67.0",
     # OpenRouter's own SDK — see `OpenRouterClient`. 1.3.76+ no longer caps
     # pydantic. 1.x changed `models.list_async`'s response shape
     # (`response.result.data` instead of `response.data`, and it can
@@ -96,9 +96,9 @@ dependencies = [
     # models endpoint — both handled in `OpenRouterClient.list_models`.
     # `chat.send_async`'s shape (`.choices`/`.usage`/tool-call parsing) is
     # unchanged from 0.x.
-    "openrouter>=1.3.255",
+    "openrouter>=1.3.282",
     # Google's SDK for Gemini — see `GeminiClient`.
-    "google-genai>=3.7.0",
+    "google-genai>=3.9.0",
     # Renders a machine's runbook (Overview tab) from Markdown to HTML —
     # pure Python, no C extension, no transitive dependencies. Used with
     # its default escape=True (raw HTML in the source is escaped to text,
@@ -119,7 +119,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "aiosqlite>=0.22.1",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "mypy>=2.4.1",
     "python-dotenv>=1.2.4",
     "types-authlib>=1.7.2.20260827",
