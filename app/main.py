@@ -148,6 +148,17 @@ def create_app() -> FastAPI:
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+        # No popup or cross-origin embedder needs a handle on this window, and
+        # nothing here is meant to be loaded by another site — isolate both.
+        # (OIDC login is a top-level redirect, not a popup, so COOP is safe.)
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        # Pages show inventory, audit entries and one-time secrets (TOTP
+        # enrollment): keep them out of the browser's disk cache and the
+        # back/forward cache after logout, and out of any proxy cache.
+        # Vendored static assets stay cacheable.
+        if not request.url.path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-store")
         if settings.is_production:
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response

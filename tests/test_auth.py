@@ -30,6 +30,22 @@ async def test_login_page_renders_for_anonymous_user(anonymous_client):
     assert 'name="username"' in response.text
 
 
+async def test_pages_carry_security_headers_and_locked_down_htmx_config(client):
+    response = await client.get("/account")
+    assert response.status_code == 200
+    assert "script-src 'self';" in response.headers["Content-Security-Policy"]
+    assert response.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+    assert response.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert '"allowEval": false' in response.text
+    assert '"allowScriptTags": false' in response.text
+    assert '"historyCacheSize": 0' in response.text
+
+    static = await client.get("/static/js/htmx.min.js")
+    assert "no-store" not in static.headers.get("Cache-Control", "")
+
+
 async def test_login_with_correct_password_succeeds(anonymous_client, db_session_factory):
     await create_local_user(
         db_session_factory, username="alice", password="a-very-good-password-123"

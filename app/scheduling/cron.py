@@ -21,6 +21,16 @@ def validate_cron_expression(expression: str) -> None:
             "fields (minute hour day-of-month month day-of-week), e.g. \"0 3 * * *\" for "
             "03:00 UTC every day."
         )
+    # A syntactically valid expression can still never fire (e.g. "0 0 30 2 *",
+    # February 30th) — croniter only finds that out when asked for the next
+    # run, so reject it here rather than on save (or in the scheduler sweep).
+    try:
+        compute_next_run(expression)
+    except ValueError as exc:
+        raise ValueError(
+            f'"{expression}" never fires — no date matches every field '
+            "(e.g. day 30 of February)."
+        ) from exc
 
 
 def compute_next_run(expression: str, after: datetime | None = None) -> datetime:

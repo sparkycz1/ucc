@@ -6,9 +6,16 @@
   <title>{% block title %}ucc{% endblock %}</title>
   <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
   <link rel="stylesheet" href="/static/css/style.css">
-  {# htmx otherwise injects its own <style> for indicators, which the strict
-     CSP (style-src 'self') blocks with a console error on every page. #}
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  {# includeIndicatorStyles: htmx otherwise injects its own <style> for
+     indicators, which the strict CSP (style-src 'self') blocks with a
+     console error on every page.
+     allowEval / allowScriptTags: defence in depth behind the CSP — htmx
+     never evaluates hx-on / trigger-filter code or runs a <script> found in
+     a swapped fragment (no template uses either).
+     historyCacheSize 0: no page snapshot (which can show secrets such as a
+     TOTP enrollment secret) is ever kept in sessionStorage, even after
+     logout. #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "historyCacheSize": 0, "selfRequestsOnly": true}'>
   {% block extra_head %}{% endblock %}
 </head>
 <body{% block body_attrs %}{% endblock %}>
