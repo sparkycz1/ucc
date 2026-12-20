@@ -324,7 +324,7 @@ class OpenAICompatibleClient(BaseAiClient):
             ]
             kwargs["tool_choice"] = "auto"
 
-        full_messages = [{"role": "system", "content": system_prompt}, *messages]
+        full_messages: list[Any] = [{"role": "system", "content": system_prompt}, *messages]
         if self._stream:
             message, input_tokens, output_tokens = await self._send_streamed(
                 model, full_messages, kwargs
@@ -518,10 +518,11 @@ class OpenRouterClient(BaseAiClient):
             ]
             kwargs["tool_choice"] = "auto"
 
+        full_messages: list[Any] = [{"role": "system", "content": system_prompt}, *messages]
         try:
             response = await self._client.chat.send_async(
                 model=model,
-                messages=[{"role": "system", "content": system_prompt}, *messages],
+                messages=full_messages,
                 timeout_ms=int(self.chat_timeout * 1000),
                 **kwargs,
             )

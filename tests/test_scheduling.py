@@ -28,6 +28,12 @@ def test_validate_cron_expression_rejects_garbage():
         validate_cron_expression("not a cron expression")
 
 
+@pytest.mark.parametrize("expression", ["0 0 30 2 *", "0 0 31 4 *"])
+def test_validate_cron_expression_rejects_one_that_never_fires(expression):
+    with pytest.raises(ValueError, match="never fires"):
+        validate_cron_expression(expression)
+
+
 def test_compute_next_run_is_strictly_after_base():
     base = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
     next_run = compute_next_run("0 3 * * *", after=base)
