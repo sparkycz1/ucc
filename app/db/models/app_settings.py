@@ -26,7 +26,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, LargeBinary, String, func
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, LargeBinary, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -198,13 +198,8 @@ class AppSettings(Base):
         nullable=False,
     )
 
-    # --- SMTP relay — configuration only, for now. Nothing in the app
-    # sends an email through this yet; this round is just the Settings →
-    # Integrations section so the relay can be set up and saved ahead of an
-    # actual notification feature (e.g. on a failed update run or an
-    # offline machine), a deliberate follow-up. Same encrypted-secret
-    # convention as `ldap_bind_password_encrypted`/`oidc_client_secret_encrypted`
-    # above. ---
+    # --- SMTP relay for notification e-mails (app.services.notifications).
+    # Same encrypted-secret convention as the LDAP/OIDC secrets above. ---
     smtp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     smtp_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
     smtp_port: Mapped[int] = mapped_column(Integer, default=DEFAULT_SMTP_PORT, nullable=False)
@@ -212,6 +207,12 @@ class AppSettings(Base):
         pg_enum(SmtpEncryption, name="smtp_encryption"),
         default=SmtpEncryption.STARTTLS,
         nullable=False,
+    )
+    # Off accepts any certificate. Relays configured before this existed were
+    # never checked and stay that way until an admin turns it on (migration
+    # 0010), so an upgrade can't stop their e-mails.
+    smtp_tls_verify: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
     )
     smtp_username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     smtp_password_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)

@@ -20,6 +20,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.tasks.jobs as jobs
+from app.core import redis_client
 from app.core.security import encrypt_secret
 from app.db.models.fabric import Fabric
 from app.services import live_updates
@@ -40,7 +41,7 @@ class _FakePublishedRedis:
 
 class _FakeAioredisModule:
     """Stands in for the whole `redis.asyncio` module (imported in
-    live_updates.py as `aioredis`) — swapping the binding wholesale rather
+    app/core/redis_client.py as `aioredis`) — swapping the binding wholesale rather
     than patching `.from_url` on the real, shared module object."""
 
     def __init__(self, sink: list[tuple[str, str]]) -> None:
@@ -54,7 +55,7 @@ class _FakeAioredisModule:
 def published(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
     """Every (channel, message) `publish_fabric_event` would have sent."""
     sink: list[tuple[str, str]] = []
-    monkeypatch.setattr(live_updates, "aioredis", _FakeAioredisModule(sink))
+    monkeypatch.setattr(redis_client, "aioredis", _FakeAioredisModule(sink))
     return sink
 
 
@@ -83,7 +84,7 @@ async def test_publish_fabric_event_is_best_effort_on_failure(
     """A broken Redis connection must never raise out of this — see the
     module docstring's reasoning: a missed push just means the polling
     fallback catches it a little later."""
-    monkeypatch.setattr(live_updates, "aioredis", _BoomingAioredisModule())
+    monkeypatch.setattr(redis_client, "aioredis", _BoomingAioredisModule())
 
     await live_updates.publish_fabric_event("f1", live_updates.KIND_UPDATES)  # must not raise
 

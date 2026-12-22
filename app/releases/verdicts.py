@@ -36,7 +36,7 @@ from app.releases.context import (
     contextual_risk,
     device_profile,
 )
-from app.releases.policy import Policy, console_policy, device_policy
+from app.releases.policy import Policy, fabric_policy, policy_under
 from app.releases.products import is_newer
 from app.releases.versions import normalize_version
 
@@ -272,10 +272,10 @@ def policy_for(fabric: Fabric | None, app_settings: AppSettings) -> PolicyFor:
     """The settings in effect for each target in `fabric`: the device's
     own for firmware, the console's for its UniFi OS and applications."""
 
+    base = fabric_policy(fabric, app_settings)
+
     def resolve(target: UpdateTarget) -> Policy:
-        if target.device is not None:
-            return device_policy(target.device, fabric, app_settings)
-        return console_policy(target.console, fabric, app_settings)
+        return policy_under(base, target.device or target.console)
 
     return resolve
 
@@ -318,6 +318,9 @@ def verdicts(
     """A verdict per target, judged by `policy` (a fixed acceptable level,
     or `policy_for(...)`); updates to a hidden stage are left out."""
     resolve = _fixed(policy) if isinstance(policy, int) else policy
+    # A console's profile covers every device on it, and each of its
+    # applications asks for the same one.
+    profiles: dict[int, Profile] = {}
     out = []
     for target in targets:
         settings = resolve(target)
@@ -331,7 +334,11 @@ def verdicts(
             continue
         risk = ContextualRisk(None)
         if release is not None:
-            risk = contextual_risk(release, target.profile)
+            owner = target.device or target.console
+            profile = profiles.get(id(owner))
+            if profile is None:
+                profile = profiles[id(owner)] = target.profile
+            risk = contextual_risk(release, profile)
         out.append(
             TargetVerdict(
                 target,

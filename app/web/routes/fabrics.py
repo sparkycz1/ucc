@@ -38,10 +38,9 @@ from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
 from app.releases.policy import (
-    console_policy,
-    device_policy,
     fabric_policy,
     global_policy,
+    policy_under,
     risk_from_form,
     stages_from_form,
 )
@@ -60,6 +59,7 @@ from app.releases.verdicts import (
 from app.schemas.fabric import FabricForm
 from app.services import activity
 from app.services.access_scope import can_see_fabric_id, fabrics_visible_to
+from app.services.fabric_counts import inventory_counts
 from app.tasks.jobs import sync_fabric
 from app.unifi.client import SiteManagerClient, SiteManagerError
 from app.web.templating import templates
@@ -143,21 +143,15 @@ async def list_fabrics(
     user: User = Depends(get_current_user),
 ) -> Response:
     query = await fabrics_visible_to(db, user)
-    fabrics = list(
-        (
-            await db.execute(
-                query.options(selectinload(Fabric.consoles).selectinload(Console.devices)).order_by(
-                    Fabric.name
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
+    fabrics = list((await db.execute(query.order_by(Fabric.name))).scalars().all())
     return templates.TemplateResponse(
         request,
         "fabrics/list.html",
-        {"fabrics": fabrics, "csrf_token": request.state.csrf_token},
+        {
+            "fabrics": fabrics,
+            "counts": await inventory_counts(db, [f.id for f in fabrics]),
+            "csrf_token": request.state.csrf_token,
+        },
     )
 
 
@@ -284,17 +278,16 @@ async def _inventory_context(db: AsyncSession, fabric: Fabric) -> dict[str, obje
         if verdict.verdict == Verdict.STOP and auto_update_applies(verdict.target):
             auto_update_risks.setdefault(verdict.target.console.id, []).append(verdict)
     installed_by_key = {_row_key(v): v for v in verdicts(running, releases, resolve)}
+    base = fabric_policy(fabric, app_settings)
     return {
         "fabric": fabric,
         "consoles": consoles,
         "verdicts": by_key,
         "installed": installed_by_key,
         "auto_update_risks": auto_update_risks,
-        "fabric_policy": fabric_policy(fabric, app_settings),
-        "console_policies": {c.id: console_policy(c, fabric, app_settings) for c in consoles},
-        "device_policies": {
-            d.id: device_policy(d, fabric, app_settings) for c in consoles for d in c.devices
-        },
+        "fabric_policy": base,
+        "console_policies": {c.id: policy_under(base, c) for c in consoles},
+        "device_policies": {d.id: policy_under(base, d) for c in consoles for d in c.devices},
     }
 
 
@@ -475,6 +468,7 @@ async def update_fabric(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        await db.refresh(fabric)
         return await _render_form(
             db,
             request,

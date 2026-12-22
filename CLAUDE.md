@@ -15,7 +15,7 @@ for it. Forked from debcontrol (SSH machine
 management): auth, RBAC, audit, AI providers, scheduling, notifications,
 i18n and the Docker setup are inherited; machines/SSH and the REST API are
 gone. **There is deliberately no REST API** — web UI only.
-Server-rendered Jinja2 + htmx, not a SPA. Python 3.14, SQLAlchemy 2.0
+Server-rendered Jinja2 + htmx, not a SPA. Python 3.15, SQLAlchemy 2.0
 async + PostgreSQL, Celery + Redis for background work, deployed via
 Docker Compose only (no supported bare-metal/venv run path for the app
 itself).
@@ -119,7 +119,8 @@ history around v0.19.0/v0.19.1).
 - **CSP is strict — no inline scripts or styles, no CDN.** `script-src
   'self'`, `style-src 'self'`. Every third-party JS/CSS bundle (htmx) is
   vendored under `app/web/static/`, not loaded
-  from a CDN. A CSP violation is silent at the Python layer (route returns
+  from a CDN, and linked with `{{ static_url("js/x.js") }}` (content hash in
+  the URL, cached as immutable), never a bare `/static/...` path. A CSP violation is silent at the Python layer (route returns
   200, tests pass) and only shows up as a blank widget + console error in
   a real browser — verify anything CSP-adjacent there, not just by reading
   the code. New CSS reads colors through `--color-*` custom properties in
@@ -185,8 +186,8 @@ Before considering a change finished, not just "the code works":
    hashed, no new inline script/style (CSP), no new trust boundary crossed
    without the same scrutiny `Architecture`'s security model (wiki)
    section already applies elsewhere.
-6. **Current, not legacy, tech.** Match what's already here (Python 3.14,
-   SQLAlchemy 2.0 async, Pydantic v2, FastAPI, htmx 2.x) — don't introduce
+6. **Current, not legacy, tech.** Match what's already here (Python 3.15,
+   SQLAlchemy 2.0 async, Pydantic v2, FastAPI, htmx 4.x) — don't introduce
    an older pattern (sync SQLAlchemy, Pydantic v1 style, a jQuery-era JS
    habit) because it's more familiar; if a genuinely better modern option
    exists for a *new* piece of work, prefer it over copying an older

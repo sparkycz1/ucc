@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import smtplib
+import ssl
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from types import SimpleNamespace
@@ -307,14 +308,20 @@ def _send_smtp_message(
     message.set_content(body)
 
     assert app_settings.smtp_host is not None  # checked by the caller (notify)
-    connect: type[smtplib.SMTP] = (
-        smtplib.SMTP_SSL
+    # smtplib without a context encrypts but checks no certificate.
+    context = ssl.create_default_context()
+    if not app_settings.smtp_tls_verify:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    host, port = app_settings.smtp_host, app_settings.smtp_port
+    connection = (
+        smtplib.SMTP_SSL(host, port, timeout=15, context=context)
         if app_settings.smtp_encryption == SmtpEncryption.SSL_TLS
-        else smtplib.SMTP
+        else smtplib.SMTP(host, port, timeout=15)
     )
-    with connect(app_settings.smtp_host, app_settings.smtp_port, timeout=15) as client:
+    with connection as client:
         if app_settings.smtp_encryption == SmtpEncryption.STARTTLS:
-            client.starttls()
+            client.starttls(context=context)
         if app_settings.smtp_username and app_settings.smtp_password_encrypted:
             client.login(
                 app_settings.smtp_username, decrypt_secret(app_settings.smtp_password_encrypted)

@@ -138,20 +138,17 @@ class FakeRedis:
     """Stand-in for `app.state.redis` — the plain Redis connection
     `app.main`'s lifespan opens for the login rate limiter and the
     Dashboard's short-TTL fleet-stats cache (`app.services.dashboard_cache`).
-    Minimal INCR/EXPIRE/GET/SET only, with no real TTL behaviour (nothing
-    ever expires within a test), which is fine since each test gets its own
-    fresh instance anyway."""
+    Minimal EVAL (the rate limiter's counter script)/GET/SET only, with no
+    real TTL behaviour (nothing ever expires within a test), which is fine
+    since each test gets its own fresh instance anyway."""
 
     def __init__(self) -> None:
         self._counters: dict[str, int] = {}
         self._values: dict[str, str] = {}
 
-    async def incr(self, key: str) -> int:
+    async def eval(self, script: str, numkeys: int, key: str, *args: object) -> int:
         self._counters[key] = self._counters.get(key, 0) + 1
         return self._counters[key]
-
-    async def expire(self, key: str, seconds: int) -> bool:
-        return True
 
     async def get(self, key: str) -> str | None:
         return self._values.get(key)

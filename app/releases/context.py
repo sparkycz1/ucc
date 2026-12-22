@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from app.db.models.console import Console
@@ -66,10 +67,12 @@ _PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 
+@lru_cache(maxsize=4096)
 def _compact(text: str | None) -> str:
     return "".join(ch for ch in (text or "").upper() if ch.isalnum())
 
 
+@lru_cache(maxsize=2048)
 def device_category(
     model: str | None, model_name: str | None = None, product_line: str | None = None
 ) -> str | None:

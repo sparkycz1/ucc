@@ -330,6 +330,7 @@ async def update_role(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        await db.refresh(role)
         return _rerender(
             [f'A role named "{payload.name}" already exists.'], status.HTTP_409_CONFLICT
         )

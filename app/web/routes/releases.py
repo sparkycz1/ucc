@@ -291,7 +291,9 @@ async def show_release(
     release = await _get_release_or_404(db, release_id)
     affected = []
     running = []
-    for fabric, verdict in await visible_verdicts(db, user, installed=True):
+    for fabric, verdict in await visible_verdicts(
+        db, user, installed=True, release=release
+    ):
         if verdict.release is None or verdict.release.id != release.id:
             continue
         if verdict.target.source == TargetSource.INSTALLED:

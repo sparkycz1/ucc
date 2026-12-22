@@ -19,14 +19,19 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.auth import totp as totp_module
 from app.auth.ldap import LdapUnavailableError
 from app.auth.ldap import authenticate as ldap_authenticate
-from app.auth.security import hash_password, needs_rehash, verify_password
+from app.auth.security import (
+    hash_password_async,
+    needs_rehash,
+    verify_nothing,
+    verify_password_async,
+)
 from app.core.security import decrypt_secret
 from app.db.models.app_settings import AppSettings
 from app.db.models.role import Permission, Role
@@ -77,6 +82,7 @@ async def check_password(
 ) -> PasswordCheckResult:
     user = await find_user_for_login(db, username)
     if user is None or not user.is_active or user.auth_provider == AuthProvider.OIDC:
+        await verify_nothing(password)
         return PasswordCheckResult(ok=False, user=None, reason="invalid_credentials")
 
     if user.is_locked_out:
@@ -85,11 +91,13 @@ async def check_password(
         )
 
     if user.auth_provider == AuthProvider.LOCAL:
-        if user.password_hash is None or not verify_password(user.password_hash, password):
+        if user.password_hash is None or not await verify_password_async(
+            user.password_hash, password
+        ):
             await _register_failed_attempt(db, user)
             return PasswordCheckResult(ok=False, user=user, reason="invalid_credentials")
         if needs_rehash(user.password_hash):
-            user.password_hash = hash_password(password)
+            user.password_hash = await hash_password_async(password)
             await db.commit()
     else:  # AuthProvider.LDAP
         try:
@@ -102,6 +110,31 @@ async def check_password(
 
     await _reset_failed_attempts(db, user)
     return PasswordCheckResult(ok=True, user=user, reason="")
+
+
+async def consume_totp_code(db: AsyncSession, user: User, code: str) -> bool:
+    """Checks `code` against `user`'s authenticator and marks its time step
+    used, so a code seen over a shoulder or on the wire can't be used again
+    while it is still valid. One conditional UPDATE, so of two requests with
+    the same code only one succeeds."""
+    if user.totp_secret_encrypted is None:
+        return False
+    step = totp_module.matching_timestep(decrypt_secret(user.totp_secret_encrypted), code)
+    if step is None:
+        return False
+    result = await db.execute(
+        update(User)
+        .where(
+            User.id == user.id,
+            or_(User.totp_last_timestep.is_(None), User.totp_last_timestep < step),
+        )
+        .values(totp_last_timestep=step)
+        .returning(User.id)
+        .execution_options(synchronize_session=False)
+    )
+    accepted = result.scalar_one_or_none() is not None
+    await db.commit()
+    return accepted
 
 
 async def consume_recovery_code(db: AsyncSession, user: User, code: str) -> bool:
@@ -117,7 +150,7 @@ async def consume_recovery_code(db: AsyncSession, user: User, code: str) -> bool
         )
     )
     for recovery_code in result.scalars().all():
-        if verify_password(recovery_code.code_hash, code):
+        if await verify_password_async(recovery_code.code_hash, code):
             recovery_code.used_at = datetime.now(UTC)
             await db.commit()
             return True
@@ -133,8 +166,7 @@ async def verify_totp_step(db: AsyncSession, user: User, code: str) -> bool:
     code = code.strip()
     matched = False
     if code and user.totp_secret_encrypted is not None:
-        secret = decrypt_secret(user.totp_secret_encrypted)
-        matched = totp_module.verify_code(secret, code)
+        matched = await consume_totp_code(db, user, code)
     if not matched and code:
         matched = await consume_recovery_code(db, user, code)
 

@@ -11,6 +11,7 @@ relevant selects, and needs no client-side JS.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -133,3 +134,35 @@ async def task_within_scope(db: AsyncSession, user: User, task: ScheduledTask) -
     return await target_within_scope(
         db, user, task.target_type, task.target_fabric_id, task.target_site_id
     )
+
+
+async def tasks_within_scope(
+    db: AsyncSession, user: User, tasks: Iterable[ScheduledTask]
+) -> list[ScheduledTask]:
+    """`task_within_scope` for a whole list, with a fixed number of queries."""
+    tasks = list(tasks)
+    fabric_ids = await allowed_fabric_ids(db, user)
+    if fabric_ids is None:
+        return tasks
+    site_ids = {t.target_site_id for t in tasks if t.target_site_id is not None}
+    sites_in_scope: set[uuid.UUID] = set()
+    if site_ids:
+        sites_in_scope = set(
+            (
+                await db.execute(
+                    select(Site.id)
+                    .join(Console, Site.console_id == Console.id)
+                    .where(Site.id.in_(site_ids), Console.fabric_id.in_(fabric_ids))
+                )
+            ).scalars()
+        )
+
+    def in_scope(task: ScheduledTask) -> bool:
+        # The same rules as `target_within_scope`.
+        if task.target_type == ScheduleTargetType.FABRIC:
+            return task.target_fabric_id in fabric_ids
+        if task.target_type == ScheduleTargetType.SITE:
+            return task.target_site_id in sites_in_scope
+        return False
+
+    return [task for task in tasks if in_scope(task)]

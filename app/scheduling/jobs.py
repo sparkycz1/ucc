@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import log_event
 from app.db import session as db_session
@@ -132,8 +133,13 @@ async def _run_scheduled_task(task_id: str) -> dict[str, Any]:
             )
             return {"ok": False, "error": task.last_run_summary}
 
-        target = await resolve_target(session, task)
-        result = await action.run(session, target, task.action_params or {})
+        try:
+            target = await resolve_target(session, task)
+            result = await action.run(session, target, task.action_params or {})
+        except Exception as exc:  # noqa: BLE001 - recorded, so the failure is visible
+            logger.exception("run_scheduled_task(%s) crashed", task_id)
+            await session.rollback()
+            return await _record_crash(session, uuid.UUID(task_id), started_at, exc)
 
         summary = f"Triggered for {result.attempted} target(s)."
         if result.skipped:
@@ -169,6 +175,44 @@ async def _run_scheduled_task(task_id: str) -> dict[str, Any]:
         )
 
         return {"ok": True, "attempted": result.attempted, "skipped": result.skipped}
+
+
+async def _record_crash(
+    session: AsyncSession, task_id: uuid.UUID, started_at: datetime, exc: Exception
+) -> dict[str, Any]:
+    """An action that raised is a failed run in the schedule's history, not
+    just a line in the worker's log."""
+    summary = f"Failed: {type(exc).__name__}: {str(exc)[:200]}"
+    task = await session.get(ScheduledTask, task_id, populate_existing=True)
+    if task is None:
+        return {"ok": False, "error": summary}
+    finished_at = datetime.now(UTC)
+    task.last_run_at = finished_at
+    task.last_run_summary = summary
+    session.add(
+        ScheduledTaskRun(
+            scheduled_task_id=task.id,
+            action=task.action,
+            status=ScheduledTaskRunStatus.FAILED,
+            summary=summary,
+            attempted=0,
+            skipped=0,
+            started_at=started_at,
+            finished_at=finished_at,
+        )
+    )
+    await session.commit()
+    await log_event(
+        session,
+        actor=_SCHEDULER_ACTOR,
+        action="scheduled_task.fired",
+        summary=f'Scheduled task "{task.name}" fired ({task.action}): {summary}',
+        outcome=AuditOutcome.FAILURE,
+        target_type="scheduled_task",
+        target_id=task.id,
+        target_label=task.name,
+    )
+    return {"ok": False, "error": summary}
 
 
 @celery_app.task(name="app.scheduling.jobs.run_scheduled_task")

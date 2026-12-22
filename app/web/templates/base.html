@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}ucc{% endblock %}</title>
-  <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
-  <link rel="stylesheet" href="/static/css/style.css">
-  {# includeIndicatorStyles: htmx otherwise injects its own <style> for
-     indicators, which the strict CSP (style-src 'self') blocks with a
-     console error on every page.
-     allowEval / allowScriptTags: defence in depth behind the CSP — htmx
-     never evaluates hx-on / trigger-filter code or runs a <script> found in
-     a swapped fragment (no template uses either).
-     historyCacheSize 0: no page snapshot (which can show secrets such as a
-     TOTP enrollment secret) is ever kept in sessionStorage, even after
-     logout. #}
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "historyCacheSize": 0, "selfRequestsOnly": true}'>
+  <link rel="icon" href="{{ favicon_href() or static_url('img/favicon.svg') }}">
+  <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
+  {# htmx 4 (defaults that already fit are not repeated here: requests are
+     same-origin only, attributes are never inherited implicitly, and no page
+     snapshot, which can show secrets such as a TOTP enrollment secret, is
+     kept in browser storage).
+     includeIndicatorCSS: no template uses htmx's own indicator classes.
+     noSwap: an error response never replaces a panel; the last good content
+     stays until the next poll succeeds.
+     Code in attributes (hx-on, trigger filters) and inline scripts in a
+     swapped fragment are stopped by the CSP (script-src 'self'). #}
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"]}'>
   {% block extra_head %}{% endblock %}
 </head>
 <body{% block body_attrs %}{% endblock %}>
@@ -103,17 +103,17 @@
     </p>
   </footer>
 
-  <script src="/static/js/htmx.min.js" defer></script>
-  <script src="/static/js/confirm.js" defer></script>
-  <script src="/static/js/busy.js" defer></script>
-  <script src="/static/js/tooltip.js" defer></script>
-  <script src="/static/js/activity.js" defer></script>
-  <script src="/static/js/bulk-select.js" defer></script>
-  <script src="/static/js/model-picker.js" defer></script>
-  <script src="/static/js/auto-submit.js" defer></script>
-  <script src="/static/js/smtp-encryption.js" defer></script>
-  <script src="/static/js/checklist-filter.js" defer></script>
-  <script src="/static/js/notification-delivery.js" defer></script>
+  <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
+  <script src="{{ static_url('js/confirm.js') }}" defer></script>
+  <script src="{{ static_url('js/busy.js') }}" defer></script>
+  <script src="{{ static_url('js/tooltip.js') }}" defer></script>
+  <script src="{{ static_url('js/activity.js') }}" defer></script>
+  <script src="{{ static_url('js/bulk-select.js') }}" defer></script>
+  <script src="{{ static_url('js/model-picker.js') }}" defer></script>
+  <script src="{{ static_url('js/auto-submit.js') }}" defer></script>
+  <script src="{{ static_url('js/smtp-encryption.js') }}" defer></script>
+  <script src="{{ static_url('js/checklist-filter.js') }}" defer></script>
+  <script src="{{ static_url('js/notification-delivery.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

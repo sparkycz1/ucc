@@ -123,6 +123,9 @@ class User(Base):
     # --- TOTP (see app.auth.totp) — available for LOCAL and LDAP, not OIDC ---
     totp_secret_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # The 30-second step of the last accepted code: a code works only once
+    # (`app.auth.login.consume_totp_code`).
+    totp_last_timestep: Mapped[int | None] = mapped_column(Integer, nullable=True)
     totp_confirmed_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
     # --- Brute-force lockout — shared by password checks and TOTP checks,

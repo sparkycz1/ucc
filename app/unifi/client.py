@@ -12,6 +12,7 @@ Ubiquiti's own spec, and a sync must never crash on one odd console.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,6 +21,16 @@ import httpx2
 
 BASE_URL = "https://api.ui.com"
 _TIMEOUT = httpx2.Timeout(30.0, connect=10.0)
+
+# Reads are tried again when Site Manager is briefly overloaded or asks to
+# slow down (it allows 100 requests a minute). Bounded well below the sync
+# task's time limit: a longer `Retry-After` fails now and the next sync
+# tries again.
+_RETRY_STATUSES = frozenset({429, 502, 503, 504})
+_ATTEMPTS = 3
+_MAX_RETRY_DELAY = 10.0
+# A listing this long is a server repeating itself, not a real inventory.
+_MAX_PAGES = 1000
 
 
 class SiteManagerError(Exception):
@@ -207,6 +218,18 @@ def parse_devices(raw: dict[str, Any]) -> list[DeviceInfo]:
     return result
 
 
+def _retry_delay(response: httpx2.Response, attempt: int) -> float | None:
+    """Seconds to wait before trying again, or `None` not to."""
+    if response.status_code not in _RETRY_STATUSES:
+        return None
+    try:
+        delay = float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        # Missing, or an HTTP date: 1 s, then 2 s.
+        delay = float(attempt)
+    return max(delay, 0.0) if delay <= _MAX_RETRY_DELAY else None
+
+
 class SiteManagerClient:
     """One API key's view of Site Manager. Use as an async context manager."""
 
@@ -238,10 +261,17 @@ class SiteManagerClient:
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
     ) -> Any:
-        try:
-            response = await self._client.request(method, path, params=params, json=json)
-        except httpx2.HTTPError as exc:
-            raise SiteManagerError(f"{method} {path}: {exc}") from exc
+        attempt = 1
+        while True:
+            try:
+                response = await self._client.request(method, path, params=params, json=json)
+            except httpx2.HTTPError as exc:
+                raise SiteManagerError(f"{method} {path}: {exc or type(exc).__name__}") from exc
+            delay = _retry_delay(response, attempt)
+            if method != "GET" or attempt >= _ATTEMPTS or delay is None:
+                break
+            await asyncio.sleep(delay)
+            attempt += 1
         if response.status_code >= 400:
             raise SiteManagerError(
                 f"{method} {path}: HTTP {response.status_code} {response.text[:300]}",
@@ -254,17 +284,22 @@ class SiteManagerClient:
 
     async def _paginate(self, path: str) -> AsyncIterator[dict[str, Any]]:
         token: str | None = None
-        while True:
+        for _page in range(_MAX_PAGES):
             params: dict[str, Any] = {"pageSize": 200}
             if token:
                 params["nextToken"] = token
             payload = await self._request("GET", path, params=params)
-            for item in payload.get("data") or []:
+            if not isinstance(payload, dict):
+                raise SiteManagerError(f"GET {path}: unexpected response format")
+            for item in _list(payload.get("data")):
                 if isinstance(item, dict):
                     yield item
-            token = payload.get("nextToken")
+            previous, token = token, _str(payload.get("nextToken"))
             if not token:
                 return
+            if token == previous:
+                break
+        raise SiteManagerError(f"GET {path}: the listing never ends")
 
     async def hosts(self) -> list[HostInfo]:
         return [parse_host(h) async for h in self._paginate("/v1/hosts") if h.get("id")]

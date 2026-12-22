@@ -49,6 +49,7 @@ from app.db.models.fabric import Fabric
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.services.access_scope import fabrics_visible_to
+from app.services.fabric_counts import inventory_counts
 
 LIST_FABRICS = "list_fabrics"
 LIST_DEVICES = "list_devices"
@@ -258,21 +259,10 @@ async def _fabrics_summary(db: AsyncSession, user: User) -> str:
     fabrics = list((await db.execute(query.order_by(Fabric.name))).scalars().all())
     if not fabrics:
         return "No Fabrics exist."
+    counts = await inventory_counts(db, [f.id for f in fabrics])
     lines = []
     for fabric in fabrics:
-        consoles = (
-            await db.execute(
-                select(func.count()).select_from(Console).where(Console.fabric_id == fabric.id)
-            )
-        ).scalar_one()
-        devices = (
-            await db.execute(
-                select(func.count())
-                .select_from(Device)
-                .join(Console, Device.console_id == Console.id)
-                .where(Console.fabric_id == fabric.id)
-            )
-        ).scalar_one()
+        count = counts[fabric.id]
         synced_at = fabric.last_sync_at.isoformat() if fabric.last_sync_at else "never"
         sync = (
             f"last sync failed: {fabric.last_sync_error}"
@@ -280,7 +270,10 @@ async def _fabrics_summary(db: AsyncSession, user: User) -> str:
             else f"last synced {synced_at}"
         )
         state = "" if fabric.is_enabled else " (disabled)"
-        lines.append(f"- {fabric.name}{state}: {consoles} console(s), {devices} device(s), {sync}")
+        lines.append(
+            f"- {fabric.name}{state}: {count.consoles} console(s), "
+            f"{count.devices} device(s), {sync}"
+        )
     return "\n".join(lines)
 
 

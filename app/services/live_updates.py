@@ -15,11 +15,8 @@ out of sync with what a fresh fetch would show.
 Called from two different worlds: the FastAPI process (which has a
 long-lived `app.state.redis`) and Celery worker processes (separate OS
 processes entirely, each running these jobs' `asyncio.run(...)` wrapper —
-see `app.tasks.jobs`'s module docstring). Rather than plumb `app.state`
-through to worker code that has no `app` object, this opens its own
-short-lived Redis connection per publish. That's more round trips than
-reusing a shared connection, but publishes happen at most a few times per
-job , and it keeps this module usable from anywhere
+see `app.tasks.jobs`'s module docstring); `app.core.redis_client` gives each
+the connection that suits it, so this module stays usable from anywhere
 without a FastAPI request/app in scope.
 """
 
@@ -28,9 +25,7 @@ from __future__ import annotations
 import json
 import logging
 
-import redis.asyncio as aioredis
-
-from app.core.config import get_settings
+from app.core.redis_client import redis_connection
 
 logger = logging.getLogger(__name__)
 
@@ -55,12 +50,7 @@ async def publish_fabric_event(fabric_id: str, kind: Kind) -> None:
     failing (or even slowing down) the actual job over, so every error is
     caught and logged, not raised."""
     try:
-        client: aioredis.Redis = aioredis.from_url(
-            get_settings().redis_url
-        )
-        try:
+        async with redis_connection() as client:
             await client.publish(channel_for(fabric_id), json.dumps({"kind": kind}))
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - best-effort, see docstring
         logger.warning("live_updates: failed to publish %r for fabric %s", kind, fabric_id)

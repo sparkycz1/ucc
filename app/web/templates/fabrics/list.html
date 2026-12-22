@@ -28,17 +28,15 @@
     </thead>
     <tbody>
       {% for fabric in fabrics %}
-        {% set devices = fabric.consoles | map(attribute='devices') | sum(start=[]) %}
-        {% set updatable = devices | selectattr('has_update') | list | length
-                           + fabric.consoles | selectattr('os_update_available') | list | length %}
+        {% set count = counts[fabric.id] %}
         <tr>
           <td>
             <a href="/fabrics/{{ fabric.id }}">{{ fabric.name }}</a>
             {% if not fabric.is_enabled %}<span class="badge">{{ t(request, "fabrics.disabled") }}</span>{% endif %}
           </td>
-          <td>{{ fabric.consoles | length }}</td>
-          <td>{{ devices | length }}</td>
-          <td>{% if updatable %}<span class="badge badge-warn">{{ updatable }}</span>{% else %}—{% endif %}</td>
+          <td>{{ count.consoles }}</td>
+          <td>{{ count.devices }}</td>
+          <td>{% if count.updates %}<span class="badge badge-warn">{{ count.updates }}</span>{% else %}—{% endif %}</td>
           <td>
             {% if fabric.last_sync_error %}
               <span class="badge badge-error" title="{{ fabric.last_sync_error }}">{{ t(request, "fabrics.sync_failed") }}</span>

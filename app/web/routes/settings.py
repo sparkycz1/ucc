@@ -459,13 +459,13 @@ async def update_smtp_settings(
     smtp_host: str = Form(""),
     smtp_port: str = Form(str(DEFAULT_SMTP_PORT)),
     smtp_encryption: str = Form(SmtpEncryption.STARTTLS.value),
+    smtp_tls_verify: str = Form(""),
     smtp_username: str = Form(""),
     smtp_password: str = Form(""),
     smtp_from_address: str = Form(""),
     smtp_from_name: str = Form(""),
 ) -> Response:
-    """Configuration only, for now — nothing sends an email through this
-    yet (see `AppSettings.smtp_*`'s own comment). Same write-only-secret
+    """The relay notification e-mails go through. Same write-only-secret
     convention as LDAP/OIDC above: a blank password field keeps the stored
     value."""
     app_settings = await get_or_create_app_settings(db)
@@ -500,6 +500,7 @@ async def update_smtp_settings(
     app_settings.smtp_host = host or None
     app_settings.smtp_port = port
     app_settings.smtp_encryption = encryption
+    app_settings.smtp_tls_verify = bool(smtp_tls_verify)
     app_settings.smtp_username = smtp_username.strip() or None
     if smtp_password:
         app_settings.smtp_password_encrypted = encrypt_secret(smtp_password)
@@ -514,6 +515,7 @@ async def update_smtp_settings(
         summary=(
             f"Updated SMTP relay settings "
             f"({'enabled, ' + encryption.value if app_settings.smtp_enabled else 'disabled'})"
+            + ("" if app_settings.smtp_tls_verify else ", certificate not verified")
         ),
     )
     return RedirectResponse(url="/settings?tab=integrations", status_code=status.HTTP_303_SEE_OTHER)

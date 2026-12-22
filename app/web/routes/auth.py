@@ -32,12 +32,13 @@ from app.auth.dependencies import get_current_user
 from app.auth.login import (
     check_password,
     consume_recovery_code,
+    consume_totp_code,
     find_user_for_login,
     verify_totp_step,
 )
 from app.auth.oidc import OidcNotConfiguredError, handle_callback, redirect_to_provider
 from app.auth.rate_limit import check_rate_limit
-from app.auth.security import hash_password, verify_password
+from app.auth.security import hash_password_async, verify_password_async
 from app.auth.sessions import (
     IMPERSONATION_RETURN_COOKIE_NAME,
     PENDING_TOTP_COOKIE_NAME,
@@ -63,7 +64,7 @@ from app.auth.sessions import (
 from app.auth.webauthn import WebAuthnError
 from app.core.app_settings import get_or_create_app_settings
 from app.core.csrf import verify_csrf
-from app.core.security import decrypt_secret, encrypt_secret
+from app.core.security import encrypt_secret
 from app.db.models.app_settings import AppSettings
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.totp_recovery_code import TotpRecoveryCode
@@ -82,9 +83,14 @@ router = APIRouter()
 # lockout in app.auth.login.
 _LOGIN_RATE_LIMIT = 30
 _TOTP_RATE_LIMIT = 30
+_PASSKEY_OPTIONS_RATE_LIMIT = 60
+# Per account, not per address: guesses at the current password or a TOTP
+# code from a session someone left open (or stole).
+_ACCOUNT_CHECK_RATE_LIMIT = 10
 _RATE_WINDOW_SECONDS = 300  # 5 minutes
 
 _RATE_LIMIT_MESSAGE = "Too many attempts from your network — try again in a few minutes."
+_ACCOUNT_RATE_LIMIT_MESSAGE = "Too many attempts — try again in a few minutes."
 
 _OIDC_ERROR_MESSAGES = {
     "not_configured": "OIDC isn't fully configured — ask an administrator to finish setting it up.",
@@ -245,6 +251,29 @@ async def _within_rate_limit(request: Request, *, bucket: str, limit: int) -> bo
     redis = request.app.state.redis
     key = f"rate_limit:{bucket}:{client_ip(request) or 'unknown'}"
     return await check_rate_limit(redis, key, limit=limit, window_seconds=_RATE_WINDOW_SECONDS)
+
+
+async def _account_check_blocked(request: Request, db: AsyncSession, user: User) -> bool:
+    """Whether `user` has used up the attempts at proving themselves on
+    their own account page (current password, TOTP code). Counts this one."""
+    if await check_rate_limit(
+        request.app.state.redis,
+        f"rate_limit:account:{user.id}",
+        limit=_ACCOUNT_CHECK_RATE_LIMIT,
+        window_seconds=_RATE_WINDOW_SECONDS,
+    ):
+        return False
+    await log_event(
+        db,
+        request=request,
+        action="auth.rate_limited",
+        summary=f'Blocked an account change by "{user.username}": too many attempts',
+        outcome=AuditOutcome.DENIED,
+        target_type="user",
+        target_id=user.id,
+        target_label=user.username,
+    )
+    return True
 
 
 @router.post("/login", dependencies=[Depends(verify_csrf)])
@@ -514,7 +543,13 @@ async def login_webauthn_options(
     method from `GET /login/password` (`username` names the account
     directly, nothing about it verified yet — see
     `_resolve_webauthn_login_user`)."""
-    user, _is_second_factor = await _resolve_webauthn_login_user(request, db, username)
+    if not await _within_rate_limit(
+        request, bucket="passkey-options", limit=_PASSKEY_OPTIONS_RATE_LIMIT
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=_RATE_LIMIT_MESSAGE
+        )
+    user, is_second_factor = await _resolve_webauthn_login_user(request, db, username)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -526,7 +561,9 @@ async def login_webauthn_options(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No passkeys are registered for this account.",
         )
-    options, challenge = webauthn_module.generate_authentication(request, credentials=credentials)
+    options, challenge = webauthn_module.generate_authentication(
+        request, credentials=credentials, sole_factor=not is_second_factor
+    )
     response = Response(content=options_to_json(options), media_type="application/json")
     challenge_ticket = create_webauthn_challenge_ticket(
         user_id=user.id, challenge=challenge, purpose="authenticate"
@@ -618,7 +655,11 @@ async def login_webauthn_verify(
                 break
         if stored is not None:
             verified = webauthn_module.verify_authentication(
-                credential=credential, expected_challenge=challenge, request=request, stored=stored
+                credential=credential,
+                expected_challenge=challenge,
+                request=request,
+                stored=stored,
+                sole_factor=not is_second_factor,
             )
     except WebAuthnError:
         verified = None
@@ -720,6 +761,19 @@ async def oidc_login(request: Request, db: AsyncSession = Depends(get_db)) -> Re
     except OidcNotConfiguredError:
         return RedirectResponse(
             url="/login?oidc_error=not_configured", status_code=status.HTTP_303_SEE_OTHER
+        )
+    except Exception as exc:
+        # The first step already reads the provider's discovery document: an
+        # outage, a DNS or TLS failure, a wrong issuer URL.
+        await log_event(
+            db,
+            request=request,
+            action="user.login",
+            summary=f"OIDC login could not start: {type(exc).__name__}: {str(exc)[:300]}",
+            outcome=AuditOutcome.FAILURE,
+        )
+        return RedirectResponse(
+            url="/login?oidc_error=failed", status_code=status.HTTP_303_SEE_OTHER
         )
 
 
@@ -863,6 +917,7 @@ async def update_display_name(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        await db.refresh(user)
         return await _render_account(
             request, db, user, errors=["That email is already in use by another account."]
         )
@@ -920,9 +975,13 @@ async def change_own_password(
     user = await db.get(User, current_user.id)
     assert user is not None
     errors: list[str] = []
-    if user.auth_provider != AuthProvider.LOCAL:
+    if await _account_check_blocked(request, db, user):
+        errors.append(_ACCOUNT_RATE_LIMIT_MESSAGE)
+    elif user.auth_provider != AuthProvider.LOCAL:
         errors.append("Only local accounts have a ucc password to change.")
-    elif user.password_hash is None or not verify_password(user.password_hash, current_password):
+    elif user.password_hash is None or not await verify_password_async(
+        user.password_hash, current_password
+    ):
         errors.append("Current password is incorrect.")
     elif new_password != confirm_password:
         errors.append("New password and confirmation don't match.")
@@ -932,14 +991,19 @@ async def change_own_password(
     if errors:
         return await _render_account(request, db, user, errors=errors)
 
-    user.password_hash = hash_password(new_password)
+    user.password_hash = await hash_password_async(new_password)
     user.must_change_password = False
     await db.commit()
+    # Whoever knew the old password (often the reason to change it) must not
+    # stay signed in; this browser does.
+    await revoke_all_sessions_for_user(
+        db, user.id, except_session_id=request.state.session.id
+    )
     await log_event(
         db,
         request=request,
         action="user.password.change",
-        summary=f'"{user.username}" changed their own password',
+        summary=f'"{user.username}" changed their own password; other sessions signed out',
         target_type="user",
         target_id=user.id,
         target_label=user.username,
@@ -989,7 +1053,8 @@ async def totp_enroll_confirm(
     user = await db.get(User, current_user.id)
     assert user is not None
 
-    if not totp_module.verify_code(secret, code):
+    step = totp_module.matching_timestep(secret, code)
+    if step is None:
         uri = totp_module.provisioning_uri(secret, user.username)
         return templates.TemplateResponse(
             request,
@@ -1009,6 +1074,7 @@ async def totp_enroll_confirm(
 
     user.totp_secret_encrypted = encrypt_secret(secret)
     user.totp_enabled = True
+    user.totp_last_timestep = step
     user.totp_confirmed_at = datetime.now(UTC)
     # Clear out anything left from an earlier enrollment (shouldn't normally
     # exist — disabling TOTP deletes them too, see totp_disable below — but
@@ -1016,7 +1082,7 @@ async def totp_enroll_confirm(
     await db.execute(delete(TotpRecoveryCode).where(TotpRecoveryCode.user_id == user.id))
     plain_codes = totp_module.generate_recovery_codes()
     for plain_code in plain_codes:
-        db.add(TotpRecoveryCode(user_id=user.id, code_hash=hash_password(plain_code)))
+        db.add(TotpRecoveryCode(user_id=user.id, code_hash=await hash_password_async(plain_code)))
     await db.commit()
 
     await log_event(
@@ -1043,18 +1109,22 @@ async def totp_disable(
     user = await db.get(User, current_user.id)
     assert user is not None
 
-    secret = decrypt_secret(user.totp_secret_encrypted) if user.totp_secret_encrypted else None
-    ok = bool(secret and totp_module.verify_code(secret, code))
+    if await _account_check_blocked(request, db, user):
+        return await _render_account(request, db, user, errors=[_ACCOUNT_RATE_LIMIT_MESSAGE])
+    ok = await consume_totp_code(db, user, code)
     if not ok:
         ok = await consume_recovery_code(db, user, code)
     if not ok:
         return await _render_account(
-            request, db, user, errors=["Invalid code — two-factor authentication was not disabled."]
+            request, db, user, errors=[
+                "Invalid or already used code — two-factor authentication was not disabled."
+            ]
         )
 
     user.totp_enabled = False
     user.totp_secret_encrypted = None
     user.totp_confirmed_at = None
+    user.totp_last_timestep = None
     await db.execute(delete(TotpRecoveryCode).where(TotpRecoveryCode.user_id == user.id))
     await db.commit()
     await log_event(
@@ -1084,16 +1154,20 @@ async def regenerate_recovery_codes(
     # a whole new batch (an attacker who obtained a single leaked recovery
     # code, with a hijacked session, could otherwise invalidate and relearn
     # all of them).
-    secret = decrypt_secret(user.totp_secret_encrypted) if user.totp_secret_encrypted else None
-    if not (secret and totp_module.verify_code(secret, code)):
+    if await _account_check_blocked(request, db, user):
+        return await _render_account(request, db, user, errors=[_ACCOUNT_RATE_LIMIT_MESSAGE])
+    if not await consume_totp_code(db, user, code):
         return await _render_account(
-            request, db, user, errors=["Invalid code — recovery codes were not regenerated."]
+            request,
+            db,
+            user,
+            errors=["Invalid or already used code — recovery codes were not regenerated."],
         )
 
     await db.execute(delete(TotpRecoveryCode).where(TotpRecoveryCode.user_id == user.id))
     plain_codes = totp_module.generate_recovery_codes()
     for plain_code in plain_codes:
-        db.add(TotpRecoveryCode(user_id=user.id, code_hash=hash_password(plain_code)))
+        db.add(TotpRecoveryCode(user_id=user.id, code_hash=await hash_password_async(plain_code)))
     await db.commit()
 
     await log_event(

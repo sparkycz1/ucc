@@ -137,10 +137,26 @@ async def test_forwarded_for_rewrites_client_when_enabled_and_trusted() -> None:
     assert seen["client"] == ("203.0.113.9", 54321)
 
 
-async def test_forwarded_for_uses_the_leftmost_entry_of_a_chain() -> None:
+async def test_forwarded_for_skips_our_own_proxies_and_never_believes_the_client() -> None:
+    middleware, seen = _make_middleware(
+        trust_all=False,
+        trusted_networks=[ipaddress.ip_network("172.20.0.0/16")],
+        trust_forwarded_for=True,
+    )
+    scope = _scope("http", client=("172.20.0.3", 54321), proto=None)
+    # The client made up the first entry; two proxies of ours appended.
+    scope["headers"] = [
+        (b"x-forwarded-for", b"198.51.100.1, 203.0.113.9"),
+        (b"x-forwarded-for", b"172.20.0.4"),
+    ]
+    await middleware(scope, _noop_receive, _RecordingSend())
+    assert seen["client"] == ("203.0.113.9", 54321)
+
+
+async def test_forwarded_for_with_any_peer_trusted_believes_only_the_last_proxy() -> None:
     middleware, seen = _make_middleware(trust_all=True, trust_forwarded_for=True)
     scope = _scope("http", proto=None)
-    scope["headers"] = [(b"x-forwarded-for", b"203.0.113.9, 172.20.0.4")]
+    scope["headers"] = [(b"x-forwarded-for", b"198.51.100.1, 203.0.113.9")]
     await middleware(scope, _noop_receive, _RecordingSend())
     assert seen["client"] == ("203.0.113.9", 54321)
 

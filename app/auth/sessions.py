@@ -2,8 +2,9 @@
 isn't a stateless signed cookie), plus the short-lived signed "pending 2FA"
 ticket used between "password/LDAP check passed" and "TOTP code confirmed".
 
-Session lifetime: sliding — each validated request pushes `expires_at` out
-by `SESSION_IDLE_TIMEOUT`, capped at `SESSION_ABSOLUTE_MAX` from creation, so
+Session lifetime: sliding — a validated request pushes `expires_at` out
+by `SESSION_IDLE_TIMEOUT` (written at most once per
+`SESSION_TOUCH_INTERVAL`), capped at `SESSION_ABSOLUTE_MAX` from creation, so
 an abandoned-but-never-explicitly-logged-out browser tab still eventually
 needs a fresh login.
 """
@@ -31,6 +32,10 @@ from app.db.models.user_session import UserSession
 SESSION_COOKIE_NAME = "session"
 SESSION_IDLE_TIMEOUT = timedelta(hours=12)
 SESSION_ABSOLUTE_MAX = timedelta(days=30)
+# How stale `last_seen_at`/`expires_at` may get before a request writes them
+# again: every open tab polls every few seconds, and a write (and its fsync)
+# per request bought nothing a 12-hour timeout could notice.
+SESSION_TOUCH_INTERVAL = timedelta(minutes=1)
 
 IMPERSONATION_RETURN_COOKIE_NAME = "impersonation_return"
 _IMPERSONATION_RETURN_SALT = "impersonation-return"
@@ -121,6 +126,8 @@ async def get_valid_session(db: AsyncSession, raw_token: str) -> UserSession | N
         return None
 
     now = datetime.now(UTC)
+    if now - _as_aware_utc(session.last_seen_at) < SESSION_TOUCH_INTERVAL:
+        return session
     session.expires_at = min(now + SESSION_IDLE_TIMEOUT, absolute_cutoff)
     session.last_seen_at = now
     await db.commit()
