@@ -125,7 +125,6 @@ dev = [
     "types-authlib>=1.9.12.20261220",
     "types-croniter>=8.0.0.20261217",
     "types-ldap3>=2.9.13.20261220",
-    "types-qrcode>=8.3.0.20261218",
     "types-pyyaml>=6.0.12.20261220",
 ]
 # Coverage-guided fuzzing (`fuzz/`, `.github/workflows/fuzz.yml`). Atheris
@@ -166,6 +165,12 @@ warn_unused_ignores = true
 # of 5.6). Without this every `import celery...` is an error and the whole
 # task layer goes unchecked for unrelated reasons.
 module = ["celery.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# `types-qrcode` exists but depends on Pillow, which ucc doesn't use: two
+# typed lines (`app.auth.totp`) aren't worth its security advisories.
+module = ["qrcode.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
