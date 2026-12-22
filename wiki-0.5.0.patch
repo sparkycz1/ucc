@@ -1,0 +1,216 @@
+diff --git a/Architecture.md b/Architecture.md
+index 30ee2bb..e44edfe 100644
+--- a/Architecture.md
++++ b/Architecture.md
+@@ -23,9 +23,9 @@ the app grows:
+ 
+ | Layer | Choice | Notes |
+ |---|---|---|
+-| Language | Python 3.15.2 | base image pinned by digest as well as tag |
++| Language | Python 3.15.3 | base image pinned by digest as well as tag |
+ | Web framework | FastAPI | async; the OpenAPI/Swagger endpoints are disabled — no REST API |
+-| Templates / UI | Jinja2 + [htmx](https://htmx.org) (vendored locally) | no SPA build, no CDN. One stylesheet (`app/web/static/css/style.css`), colors only through `--color-*` tokens (dark and light). Layout: content fluid up to 1680 px, running text at ~110 characters; every data table sits in a `.table-scroll` wrapper, so a wide table scrolls on its own and the page never scrolls sideways; the menu folds into ☰ below 1180 px. Checked on 4:3, 16:9, 16:10, 8:9, 8:10, 21:9, 10.5:9, 32:9 and a phone (0.4.1+). Feedback (0.4.5+, all CSP-safe static scripts): every `title` shows at once as a tooltip, also on touch (`tooltip.js`); a clicked submit button shows a spinner and ignores a second click (`busy.js`); the header shows what background work runs — syncs, the catalogue refresh, assessments calling the AI and waiting for a slot (`/activity`, an HTML fragment polled by `activity.js`; marks in Redis via `app.services.activity`, set already by the route that starts the work) — and when it's done says so and re-fetches the page's own content in place on the pages that list results. |
++| Templates / UI | Jinja2 + [htmx](https://htmx.org) 4 (vendored locally) | no SPA build, no CDN. One stylesheet (`app/web/static/css/style.css`), colors only through `--color-*` tokens (dark and light). Layout: content fluid up to 1680 px, running text at ~110 characters; every data table sits in a `.table-scroll` wrapper, so a wide table scrolls on its own and the page never scrolls sideways; the menu folds into ☰ below 1180 px. Checked on 4:3, 16:9, 16:10, 8:9, 8:10, 21:9, 10.5:9, 32:9 and a phone (0.4.1+). Feedback (0.4.5+, all CSP-safe static scripts): every `title` shows at once as a tooltip, also on touch (`tooltip.js`); a clicked submit button shows a spinner and ignores a second click (`busy.js`); the header shows what background work runs — syncs, the catalogue refresh, assessments calling the AI and waiting for a slot (`/activity`, an HTML fragment polled by `activity.js`; marks in Redis via `app.services.activity`, set already by the route that starts the work) — and when it's done says so and re-fetches the page's own content in place on the pages that list results. |
+ | Database | PostgreSQL 18.7 | via `asyncpg` + SQLAlchemy 2.1 (async); image pinned to an exact patch |
+ | Migrations | Alembic | async engine |
+ | Task queue / broker | Redis 8.12.2 | **broker _and_ result backend** for [Celery](https://docs.celeryq.dev/); also backs the login rate limiter and the live-update pub/sub; image pinned to an exact patch |
+@@ -109,6 +109,10 @@ an API key when a Fabric is added or its key replaced; every sync runs in
+   evaluated and no `<script>` in a swapped fragment is run, so a template
+   must not rely on either) and `historyCacheSize: 0` (no page snapshot
+   is ever kept in `sessionStorage`).
++- htmx 4 swaps error responses into the page by default; `noSwap` in the
++  same config keeps the panel as it was on a 4xx or 5xx.
++- Lists that show only counts get them from the database
++  (`app/services/fabric_counts.py`), never by loading every device.
+ - One shared stylesheet, a small utility-class set (`.button`, `.panel`,
+   `.data-table`, `.badge`, `.alert`, `.form`, `.page-header`, ...).
+ - Collapsible mobile nav is a checkbox-driven CSS toggle, not JS — works
+@@ -347,6 +351,9 @@ in front: a strict CSP (no inline scripts/styles, no external origins),
+ `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control: no-store`
+ on everything outside `/static/` (unless a route set its own), so pages
+ with inventory or one-time secrets stay out of browser and proxy caches.
++Static files are linked with `static_url()`, which adds a content hash:
++those are cached for a year and compressed. Pages are deliberately not
++compressed, since they carry the CSRF token (BREACH).
+ `Strict-Transport-Security` added when `APP_ENV=production`. Bundled
+ Caddy additionally sets its own HSTS and strips `Server` at the edge.
+ 
+diff --git a/Audit-Log.md b/Audit-Log.md
+index 3300864..b234a80 100644
+--- a/Audit-Log.md
++++ b/Audit-Log.md
+@@ -46,7 +46,8 @@ Every entry is linked into a hash chain (`sequence`, `prev_hash`,
+   an entry and the next one's `prev_hash` points at nothing.
+   `verify_chain` walks every entry, recomputes, compares the newest
+   against `AuditChainState.last_hash` (catches deleting the *most
+-  recent* entries outright). Reachable from Settings, itself logged as `audit_log.verify`.
++  recent* entries outright). It reads in batches, so a long log fits in
++  memory. Reachable from Settings, itself logged as `audit_log.verify`.
+ - **`created_at` assigned in Python, not the database** — every other
+   timestamp uses `server_default=now()`; this one can't, since
+   `log_event` needs the exact value *before* insert to hash it.
+@@ -72,8 +73,12 @@ many days `purge_old_audit_log_entries` keeps on a daily sweep. Defaults to
+ 
+ The first value editable at runtime through the UI rather than fixed at
+ deploy time via `.env`. Purging only removes the *oldest* rows; never
+-touches `AuditChainState` or the newest entries, so it can't invalidate
+-`verify_chain` for what remains. The purge is itself logged
++touches the newest entries. Since 0.5.0 it records where it cut the chain
++(`AuditChainState.purged_sequence`/`purged_hash`), so `verify_chain` tells
++the retention policy from somebody removing old entries: anything missing
++at the start that no purge accounts for is reported. A log purged before
++0.5.0 has no such record; its start is accepted as it is until the next
++purge writes one. The purge is itself logged
+ (`audit_log.purge`, actor "retention policy (automatic)").
+ 
+ ### Audit log export and syslog forwarding
+diff --git a/Authentication-RBAC.md b/Authentication-RBAC.md
+index b419d83..193c6b4 100644
+--- a/Authentication-RBAC.md
++++ b/Authentication-RBAC.md
+@@ -29,8 +29,12 @@ decides *how* an existing account proves who it is:
+   controls cert verification for `ldaps://`/StartTLS — `ldap3.Server`
+   defaults to *no* verification without an explicit `Tls` object, so
+   `app.auth.ldap` always passes one; turning it off is an explicit
+-  opt-out for a directory with a known self-signed cert.
+-- **`oidc`**: redirected to the provider (Authlib, auth-code flow); on
++  opt-out for a directory with a known self-signed cert. With StartTLS on,
++  nothing is sent before the connection is encrypted, and a server that
++  refuses StartTLS counts as unavailable (`AUTO_BIND_NONE` + `_start_tls`:
++  ldap3's own context manager would bind first).
++- **`oidc`**: redirected to the provider (Authlib, auth-code flow with
++  PKCE; the discovery document must name the configured issuer); on
+   callback, matched by comparing `username` against a configurable claim
+   (`oidc_username_claim`, default `email`). Matching by `email` refuses a
+   login whose ID token/userinfo says `email_verified: false` (audit-logged
+@@ -61,9 +65,12 @@ same endpoint a post-password TOTP/passkey confirmation lands at.
+ `UserSession` is a DB row per login; the cookie carries an opaque random
+ token, only its SHA-256 is stored — a DB leak alone doesn't hand over a
+ live session. Revocable immediately: disabling a user, a password reset,
+-or "log out everywhere" all mark rows revoked. Sessions slide
+-(`SESSION_IDLE_TIMEOUT`, 12h, extended per request) up to an absolute
+-cap (`SESSION_ABSOLUTE_MAX`, 30 days).
++or "log out everywhere" all mark rows revoked, and changing your own
++password revokes every other session. Sessions slide
++(`SESSION_IDLE_TIMEOUT`, 12h, extended by a request at most once per
++`SESSION_TOUCH_INTERVAL`, 1 min) up to an absolute cap
++(`SESSION_ABSOLUTE_MAX`, 30 days). After signing in again you return to the
++page you were on, also when the expired request was an htmx fragment.
+ 
+ The middleware runs outside FastAPI's DI, opening a DB session via
+ `request.app.state.db_session_factory` — same pattern `app/tasks/jobs.py`
+@@ -219,7 +226,8 @@ for 15 minutes**, reset on any success.
+ 
+ Nonexistent username, wrong password, inactive account, `oidc` account
+ hitting the password form — all render the identical "Invalid username
+-or password" (no enumeration). **Locked-out** gets a distinct message.
++or password" (no enumeration), after the same time: with no hash to check,
++`verify_nothing` spends as long as a real check. **Locked-out** gets a distinct message.
+ 
+ ### TOTP: opt-in, self-service, with recovery codes
+ 
+@@ -232,6 +240,10 @@ argon2-hashed), regenerated wholesale on TOTP disable+re-enable or via
+ "Regenerate recovery codes" — which needs a fresh *TOTP* code, not a
+ recovery code, so one leaked code can't relearn the batch.
+ 
++**A code works once** (`User.totp_last_timestep`, `consume_totp_code`):
++the code that confirmed the enrollment, or signed you in, can't be used
++again while it is still on the display. Wait for the next one.
++
+ ### WebAuthn/passkeys: a second factor alongside (or instead of) TOTP
+ 
+ `app.auth.webauthn` wraps py_webauthn — derives RP id/origin from the
+@@ -268,6 +280,8 @@ one exists). `_resolve_webauthn_login_user` distinguishes the two
+ contexts for the shared options/verify routes — a `pending_totp` ticket
+ present means second-factor; its absence + a `username` value means
+ primary (WebAuthn's own cryptographic proof establishes identity either way).
++As the primary login the passkey is the only factor, so it must verify the
++person (PIN or biometrics); as a second factor a touch is enough.
+ 
+ ### Role-enforced TOTP: real-time, not just a login-time redirect
+ 
+@@ -320,11 +334,14 @@ to bypass a locked account's second factor precisely because it needs shell acce
+ ### Per-IP login rate limiting, alongside per-account lockout
+ 
+ `check_rate_limit` caps **30 attempts / 5 minutes** per source IP on
+-both `POST /login` and `POST /login/totp` — a Redis `INCR`+`EXPIRE`
+-fixed-window counter, same Redis *server* Celery uses but shares nothing
++both `POST /login` and `POST /login/totp` — a Redis fixed-window counter
++(`INCR` and `EXPIRE` in one Lua script, so none is left without a TTL), same Redis *server* Celery uses but shares nothing
+ else with the queue. High by design: blunts credential stuffing/
+ enumeration at scale without locking out a shared office/VPN IP.
+ 
++Proving yourself on **My account** (current password, TOTP code) is limited
++per account: 10 attempts / 5 minutes.
++
+ ### Per-user UI language (i18n)
+ 
+ Each account has its own UI language (**My account → Language**),
+diff --git a/Development.md b/Development.md
+index fd39e1b..347c6bf 100644
+--- a/Development.md
++++ b/Development.md
+@@ -36,8 +36,8 @@ Two fixtures exist specifically for background work:
+   Set `celery_calls.result_for["<task name>"] = {...}` to control what a
+   route blocking on `AsyncResult.get()` gets back (the default is
+   `{"ok": True, "output": "fake"}`).
+-- **`FakeRedis`** on `app.state.redis` — an `INCR`/`EXPIRE` stub for the
+-  login rate limiter only. Unrelated to the queue.
++- **`FakeRedis`** on `app.state.redis` — a stand-in for the script the
++  login rate limiter runs (`eval`), nothing else. Unrelated to the queue.
+ 
+ > [!NOTE]
+ > Task bodies are tested by calling the underscore-prefixed **coroutine**
+@@ -322,6 +322,8 @@ design. Two separate things:
+ - Bump `APP_VERSION` in `app/core/version.py` **and** `version` in
+   `pyproject.toml` together on every round of changes: patch for small
+   fixes, minor for a feature or infrastructure change.
++- Link every static file with `{{ static_url("js/x.js") }}`, never a bare
++  `/static/...` path: the content hash is what lets browsers cache it.
+ - New CSS must use the existing `--color-*` variables (`app/web/static/css/style.css`),
+   never a hardcoded color — the light theme (`:root[data-theme="light"]`)
+   overrides only those variables, so a hardcoded color renders identically,
+diff --git a/Installation.md b/Installation.md
+index 5077b3b..0a56b17 100644
+--- a/Installation.md
++++ b/Installation.md
+@@ -99,7 +99,7 @@ Then start the stack and create the first admin yourself — "2. Run" and
+ | `APP_PORT` | web | Host port the app is published on. Default 8080. |
+ | `APP_BIND_ADDRESS` | web | Host interface the port above is published on. Default `0.0.0.0` (every interface); set to `127.0.0.1` to only allow local connections, no `docker-compose.yml` edit needed. |
+ | `TRUSTED_PROXY_IPS` | app | Which reverse proxy peers to trust `X-Forwarded-Proto` from, to fix WebAuthn/passkeys and OIDC login behind any TLS-terminating proxy (bundled Caddy or your own) — see the `[!WARNING]` above. Default `*` (any peer); narrow to a comma-separated IP/CIDR list to restrict it. |
+-| `TRUST_FORWARDED_FOR` | app | Also trust `X-Forwarded-For` from a `TRUSTED_PROXY_IPS` peer, so the audit log and the login/TOTP rate limiter see the real client's IP instead of the proxy's. Default `true` (a fresh install via `scripts/setup.py` assumes the bundled/your own reverse proxy is the only way in) — set back to `false`, or narrow `TRUSTED_PROXY_IPS` to your real proxy's address (not `*`), if this app's port could ever be reached directly, bypassing your proxy; see `app/core/proxy_headers.py`. |
++| `TRUST_FORWARDED_FOR` | app | Also trust `X-Forwarded-For` from a `TRUSTED_PROXY_IPS` peer, so the audit log and the login/TOTP rate limiter see the real client's IP instead of the proxy's. Default `true` (a fresh install via `scripts/setup.py` assumes the bundled/your own reverse proxy is the only way in) — set back to `false`, or narrow `TRUSTED_PROXY_IPS` to your real proxy's address (not `*`), if this app's port could ever be reached directly, bypassing your proxy; see `app/core/proxy_headers.py`. The header is read from the right, up to the first address that isn't in `TRUSTED_PROXY_IPS`. With `*` only the last one is believed, so **behind a chain of proxies list all of them** (0.5.0+). |
+ | `DOMAIN` | caddy | Public hostname to request a certificate for (Caddy stack only). |
+ | `ACME_EMAIL` | caddy | Contact email for Let's Encrypt (Caddy stack only). |
+ 
+diff --git a/Notifications.md b/Notifications.md
+index 9fe1a7d..6220bf0 100644
+--- a/Notifications.md
++++ b/Notifications.md
+@@ -204,7 +204,9 @@ address/from name), same encrypted-secret convention as LDAP/OIDC next to
+ it. Switching the **Encryption** dropdown there fills in the conventional
+ port for that choice (25 for none, 587 for STARTTLS, 465 for SSL/TLS) —
+ still a plain, editable number field, so a nonstandard port stays
+-possible. `smtp_enabled` gates only the email channel: with it off, or no
++possible. **Verify the server's certificate** (`smtp_tls_verify`, 0.5.0+)
++is on for a new instance; a relay configured before 0.5.0 was never
++checked and stays that way until you turn it on. `smtp_enabled` gates only the email channel: with it off, or no
+ host set, an email rule's dispatch is a complete, silent no-op — a webhook
+ rule on the same event still fires.
+ 
+diff --git a/UniFi-Integration.md b/UniFi-Integration.md
+index 1adc3eb..870f891 100644
+--- a/UniFi-Integration.md
++++ b/UniFi-Integration.md
+@@ -79,6 +79,11 @@ scheduled action do the same on demand. A finished sync rings the live-update
+ doorbell (`ucc:live:fabric:<id>`), and the Fabric page re-fetches its
+ inventory panel.
+ 
++The three listings are read in parallel. A read that Site Manager throttles
++or briefly can't serve (429, 502, 503, 504) is tried up to three times,
++waiting at most 10 s each. **No console at all from a Fabric that had some
++is a failed sync**, not an empty Fabric: nothing is deleted.
++
+ Failures (revoked key, network error) are stored on the Fabric
+ (`last_sync_error`) and shown on the list and detail pages. Only the
+ transition from healthy to failing is audit-logged (`fabric.sync`), so a
