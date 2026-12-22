@@ -26,9 +26,7 @@ import logging
 import secrets
 import time
 
-import redis.asyncio as aioredis
-
-from app.core.config import get_settings
+from app.core.redis_client import redis_connection
 
 logger = logging.getLogger(__name__)
 
@@ -47,22 +45,15 @@ return 0
 """
 
 
-def _client() -> aioredis.Redis:
-    return aioredis.from_url(get_settings().redis_url)
-
-
 async def acquire(limit: int, ttl: int) -> str | None:
     """A slot's token, or `None` when all `limit` are taken."""
     token = secrets.token_hex(8)
     now = time.time()
     try:
-        client = _client()
-        try:
+        async with redis_connection() as client:
             got = await client.eval(
                 _ACQUIRE, 1, SLOTS_KEY, now, now + ttl, max(limit, 1), token, ttl
             )
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - best-effort, see the module docstring
         logger.warning("ai slots: Redis unreachable, assessing without a limit")
         return UNLIMITED
@@ -73,11 +64,8 @@ async def release(token: str) -> None:
     if token == UNLIMITED:
         return
     try:
-        client = _client()
-        try:
+        async with redis_connection() as client:
             await client.zrem(SLOTS_KEY, token)
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - it expires on its own anyway
         logger.warning("ai slots: could not release a slot; it expires on its own")
 
@@ -86,11 +74,8 @@ async def in_use() -> int | None:
     """How many slots are taken now (expired ones don't count); `None` when
     Redis can't be reached."""
     try:
-        client = _client()
-        try:
+        async with redis_connection() as client:
             return int(await client.zcount(SLOTS_KEY, time.time(), "+inf"))
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - informational only
         return None
 
@@ -103,10 +88,7 @@ async def clear() -> None:
     slot another still uses — briefly one assessment more than the limit,
     which is the better failure."""
     try:
-        client = _client()
-        try:
+        async with redis_connection() as client:
             await client.delete(SLOTS_KEY)
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - they expire on their own anyway
         logger.warning("ai slots: could not clear the slots at worker start")

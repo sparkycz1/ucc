@@ -72,7 +72,7 @@ def global_policy(app_settings: AppSettings) -> Policy:
 
 
 def _override(base: Policy, owner: Fabric | Console | Device | None, level: Level) -> Policy:
-    if owner is None:
+    if owner is None or not has_overrides(owner):
         return base
     risk, risk_from = base.max_risk_level, base.risk_from
     if owner.max_acceptable_risk_level is not None:
@@ -95,6 +95,12 @@ def console_policy(console: Console, fabric: Fabric | None, app_settings: AppSet
 
 def device_policy(device: Device, fabric: Fabric | None, app_settings: AppSettings) -> Policy:
     return _override(fabric_policy(fabric, app_settings), device, Level.DEVICE)
+
+
+def policy_under(base: Policy, owner: Console | Device) -> Policy:
+    """`owner`'s policy on top of its Fabric's (`base`), worked out once by
+    the caller — for going through a whole Fabric's inventory."""
+    return _override(base, owner, Level.DEVICE if isinstance(owner, Device) else Level.CONSOLE)
 
 
 def has_overrides(owner: Fabric | Console | Device) -> bool:

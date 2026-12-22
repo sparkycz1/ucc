@@ -13,7 +13,10 @@ they're single-use and only need to be *checked*, never displayed again.
 
 from __future__ import annotations
 
+import binascii
+import hmac
 import secrets
+import time
 
 import pyotp
 import qrcode
@@ -40,14 +43,31 @@ def qr_code_svg(uri: str) -> str:
     directly in the enrollment page rather than as an `<img>`, so it needs
     no `data:` URI and nothing served through `img-src` in the CSP."""
     image = qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathImage)
-    return image.to_string(encoding="unicode")
+    svg: str = image.to_string(encoding="unicode")
+    return svg
+
+
+def matching_timestep(secret: str, code: str) -> int | None:
+    """The 30-second step `code` belongs to, or `None` if it isn't valid now.
+    The step is what the caller remembers so the same code can't be used
+    twice (RFC 6238, section 5.2; see `app.auth.login.consume_totp_code`)."""
+    code = code.strip()
+    if not code or not code.isascii():
+        return None
+    try:
+        totp = pyotp.TOTP(secret)
+        current = int(time.time()) // totp.interval
+        for step in range(current - _VALID_WINDOW, current + _VALID_WINDOW + 1):
+            if hmac.compare_digest(totp.generate_otp(step), code):
+                return step
+    except (binascii.Error, ValueError):
+        # Not a base32 secret: a tampered enrollment form.
+        return None
+    return None
 
 
 def verify_code(secret: str, code: str) -> bool:
-    code = code.strip()
-    if not code:
-        return False
-    return pyotp.TOTP(secret).verify(code, valid_window=_VALID_WINDOW)
+    return matching_timestep(secret, code) is not None
 
 
 def generate_recovery_codes(count: int = RECOVERY_CODE_COUNT) -> list[str]:

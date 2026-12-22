@@ -60,6 +60,11 @@
           </option>
         {% endfor %}
       </select>
+      <label>
+        <input type="checkbox" name="smtp_tls_verify" value="1" {{ 'checked' if app_settings.smtp_tls_verify else '' }}>
+        {{ t(request, "settings.integrations.smtp_tls_verify") }}
+      </label>
+      <p class="hint">{{ t(request, "settings.integrations.smtp_tls_verify_hint") }}</p>
       <label for="smtp_username">{{ t(request, "settings.integrations.smtp_username") }}</label>
       <input type="text" id="smtp_username" name="smtp_username" autocomplete="off"
              value="{{ app_settings.smtp_username or '' }}">

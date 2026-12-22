@@ -597,12 +597,13 @@ async def stage_wanted(db: AsyncSession, release: Release, app_settings: AppSett
 
 
 async def visible_verdicts(
-    db: AsyncSession, user: User, *, installed: bool = False
+    db: AsyncSession, user: User, *, installed: bool = False, release: Release | None = None
 ) -> list[tuple[Fabric, TargetVerdict]]:
     """Every pending update in the Fabrics `user` may see
     (`app.services.access_scope`), with its verdict — shared by the
     Releases/Assessments pages and the AI assistant's tools. `installed`
-    adds what runs now (`TargetSource.INSTALLED`), judged the same way."""
+    adds what runs now (`TargetSource.INSTALLED`), judged the same way;
+    `release` leaves out everything that isn't about that release."""
     from app.core.app_settings import get_or_create_app_settings
     from app.services.access_scope import fabrics_visible_to
 
@@ -627,6 +628,9 @@ async def visible_verdicts(
         targets = update_targets(consoles, latest)
         if installed:
             targets += installed_targets(consoles)
+        if release is not None:
+            wanted = (release.kind, release.product, release.version)
+            targets = [t for t in targets if t.key == wanted]
         releases = await load_releases(db, targets)
         out.extend(
             (fabric, v) for v in verdicts(targets, releases, policy_for(fabric, app_settings))

@@ -1,13 +1,13 @@
 [project]
 name = "ucc"
-version = "0.4.7"
+version = "0.5.0"
 description = "UniFi Control Center — AI-gated management of UniFi firmware and application updates"
 readme = "README.md"
 requires-python = ">=3.14"
 license = { text = "PolyForm-Noncommercial-1.0.0" }
 
 dependencies = [
-    "fastapi>=0.168.3",
+    "fastapi>=0.168.4",
     "uvicorn[standard]>=0.58.0",
     # `openrouter` used to cap this at <2.13 (its 1.x releases up to
     # 1.3.66); 1.3.76+ allows any pydantic 2.x, and Python 3.15 needs a
@@ -36,7 +36,7 @@ dependencies = [
     "itsdangerous>=2.2.0",
     # Standard 5-field cron expression parsing/next-run computation for
     # Scheduling (app/scheduling/). Well-established, tiny, no transitive deps.
-    "croniter>=8.0.0",
+    "croniter>=8.0.1",
     # YAML export/import for condition-based Notification rules
     # (app/web/routes/notifications.py) — already an indirect dependency
     # (a Celery-ecosystem package pulls it in), promoted to direct since
@@ -54,7 +54,7 @@ dependencies = [
     # validation. Used together with Starlette's own SessionMiddleware (no
     # new dependency needed for that) to carry state/nonce across the
     # redirect to/from the provider.
-    "authlib>=1.9.12",
+    "authlib>=1.10.0",
     # Not used directly by this app's own code — but
     # authlib.integrations.starlette_client (app/auth/oidc.py) imports
     # authlib.integrations.httpx_client at module load time regardless of
@@ -81,7 +81,7 @@ dependencies = [
     # module's own docstring for the (two, as it happens) underlying HTTP
     # libraries these four build on, and how tests inject a mock transport
     # of the matching one.
-    "anthropic>=2.23.0",
+    "anthropic>=2.24.0",
     # Also used for plain OpenAI and any self-hosted "OpenAI-compatible"
     # endpoint (litellm, vLLM, a corporate gateway) — both speak this SDK's
     # exact wire format, differing only in `base_url` and whether a key is
@@ -96,7 +96,7 @@ dependencies = [
     # models endpoint — both handled in `OpenRouterClient.list_models`.
     # `chat.send_async`'s shape (`.choices`/`.usage`/tool-call parsing) is
     # unchanged from 0.x.
-    "openrouter>=1.3.330",
+    "openrouter>=1.3.337",
     # Google's SDK for Gemini — see `GeminiClient`.
     "google-genai>=3.12.0",
     # Renders a machine's runbook (Overview tab) from Markdown to HTML —
@@ -125,7 +125,6 @@ dev = [
     "types-authlib>=1.9.12.20261220",
     "types-croniter>=8.0.0.20261217",
     "types-ldap3>=2.9.13.20261220",
-    "types-qrcode>=8.3.0.20261218",
     "types-pyyaml>=6.0.12.20261220",
 ]
 # Coverage-guided fuzzing (`fuzz/`, `.github/workflows/fuzz.yml`). Atheris
@@ -166,6 +165,12 @@ warn_unused_ignores = true
 # of 5.6). Without this every `import celery...` is an error and the whole
 # task layer goes unchecked for unrelated reasons.
 module = ["celery.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# `types-qrcode` exists but depends on Pillow, which ucc doesn't use: two
+# typed lines (`app.auth.totp`) aren't worth its security advisories.
+module = ["qrcode.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

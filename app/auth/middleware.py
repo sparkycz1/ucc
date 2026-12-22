@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -90,10 +90,26 @@ def _is_public(path: str) -> bool:
     return path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES)
 
 
+def _return_path(request: Request) -> str:
+    """The page to come back to after signing in. For htmx that is the page
+    the request came from, not the fragment it asked for; a form post has no
+    page of its own to go back to. `/login` re-checks whatever it is given
+    (`app.web.redirects`)."""
+    if request.headers.get("HX-Request") == "true":
+        try:
+            url = urlsplit(request.headers.get("HX-Current-URL", "/"))
+        except ValueError:
+            return "/"
+        path, query = url.path or "/", url.query
+    elif request.method in ("GET", "HEAD"):
+        path, query = request.url.path, request.url.query
+    else:
+        return "/"
+    return f"{path}?{query}" if query else path
+
+
 def _redirect_to_login(request: Request) -> Response:
-    next_path = request.url.path
-    if request.url.query:
-        next_path += f"?{request.url.query}"
+    next_path = _return_path(request)
     login_url = f"/login?next={quote(next_path, safe='')}"
     if request.headers.get("HX-Request") == "true":
         # A plain redirect response to an htmx-driven request gets its HTML

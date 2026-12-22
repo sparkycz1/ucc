@@ -3,6 +3,7 @@ imported from routers without a circular dependency)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -23,6 +24,7 @@ from app.releases.versions import normalize_version
 from app.web.branding import favicon_href, logo_src
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.autoescape = True
@@ -122,6 +124,19 @@ def t(request: Request, key: str, **kwargs: object) -> str:
     return _translate(locale, key, **kwargs)
 
 
+
+
+@lru_cache
+def static_url(path: str) -> str:
+    """`{{ static_url("css/style.css") }}` — the file's URL with a hash of
+    its content, so the browser can keep it forever (`app.main` marks a
+    `?v=` request immutable) and still fetches it anew after an upgrade.
+    The files are part of the image, so one hash per process is enough."""
+    digest = hashlib.sha256((STATIC_DIR / path).read_bytes()).hexdigest()[:12]
+    return f"/static/{path}?v={digest}"
+
+
+templates.env.globals["static_url"] = static_url
 templates.env.globals["t"] = t
 templates.env.globals["logo_src"] = logo_src
 templates.env.globals["favicon_href"] = favicon_href

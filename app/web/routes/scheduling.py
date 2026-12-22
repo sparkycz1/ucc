@@ -35,6 +35,7 @@ from app.scheduling.targets import (
     site_fabric_id,
     target_within_scope,
     task_within_scope,
+    tasks_within_scope,
 )
 from app.schemas.scheduled_task import ScheduledTaskCreate
 from app.services.access_scope import fabrics_visible_to, is_restricted
@@ -175,15 +176,7 @@ async def list_scheduled_tasks(
         )
         .order_by(ScheduledTask.name)
     )
-    # Filtered in Python rather than in SQL: "in scope" spans three target
-    # shapes (all / Fabric / site, the last needing the site's Fabric), and
-    # schedules are few — a readable filter beats a
-    # three-branch UNION over a handful of rows.
-    tasks = [
-        task
-        for task in result.scalars().all()
-        if await task_within_scope(db, current_user, task)
-    ]
+    tasks = await tasks_within_scope(db, current_user, result.scalars().all())
     csrf_token, new_cookie = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
         request,

@@ -83,6 +83,8 @@ class AuditLogEntry(Base):
         pg_enum(AuditOutcome, name="audit_outcome"),
         nullable=False,
         default=AuditOutcome.SUCCESS,
+        # The dashboard counts the denied ones.
+        index=True,
     )
 
     target_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -118,13 +120,17 @@ class AuditChainState(Base):
     query-dependent one — and so it still has a stable answer immediately
     after the retention policy purges old entries (see `AppSettings.
     audit_log_retention_days`), which only ever removes the *oldest* rows
-    and never touches this state.
+    and records how far it got here (`app.audit.purge_before`).
     """
 
     __tablename__ = "audit_chain_state"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     last_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The newest entry the retention policy removed: the oldest one left has
+    # to follow it exactly, so removing any more by hand still shows.
+    purged_sequence: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    purged_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     entry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid only

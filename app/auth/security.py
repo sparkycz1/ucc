@@ -8,7 +8,9 @@ recovery code is functionally a backup password, so it's hashed the same way.
 
 from __future__ import annotations
 
+import asyncio
 import re
+from functools import lru_cache
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
@@ -34,6 +36,27 @@ def verify_password(password_hash: str, password: str) -> bool:
         return _hasher.verify(password_hash, password)
     except (VerifyMismatchError, InvalidHashError):
         return False
+
+
+async def hash_password_async(password: str) -> str:
+    """`hash_password` off the event loop: argon2 is slow on purpose (tens
+    of milliseconds), and every other request would wait for it."""
+    return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(password_hash: str, password: str) -> bool:
+    return await asyncio.to_thread(verify_password, password_hash, password)
+
+
+@lru_cache(maxsize=1)
+def _dummy_hash() -> str:
+    return hash_password("no account has this password")
+
+
+async def verify_nothing(password: str) -> None:
+    """Spend as long as a real check would. Called where there is no hash to
+    check against, so the response time doesn't tell which accounts exist."""
+    await asyncio.to_thread(lambda: verify_password(_dummy_hash(), password))
 
 
 def needs_rehash(password_hash: str) -> bool:

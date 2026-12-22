@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import re
+
 import pyotp
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from app.auth.security import USERNAME_PATTERN
+from app.db.models.user import User
 from tests.conftest import create_local_user
 
 
@@ -38,12 +42,28 @@ async def test_pages_carry_security_headers_and_locked_down_htmx_config(client):
     assert response.headers["Cross-Origin-Resource-Policy"] == "same-origin"
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Cache-Control"] == "no-store"
-    assert '"allowEval": false' in response.text
-    assert '"allowScriptTags": false' in response.text
-    assert '"historyCacheSize": 0' in response.text
+    # The CSP is what keeps htmx from evaluating code in attributes or running
+    # inline scripts from a swapped fragment (htmx 4 has no switch for either).
+    assert "unsafe" not in response.headers["Content-Security-Policy"]
+    # Error responses must never replace a polling panel (htmx 4 swaps them
+    # by default).
+    assert '"noSwap": [204, 304, "4xx", "5xx"]' in response.text
 
     static = await client.get("/static/js/htmx.min.js")
     assert "no-store" not in static.headers.get("Cache-Control", "")
+    assert "immutable" not in static.headers.get("Cache-Control", "")
+
+
+async def test_static_assets_are_versioned_cacheable_and_compressed(client):
+    page = await client.get("/account")
+    match = re.search(r'href="(/static/css/style\.css\?v=[0-9a-f]{12})"', page.text)
+    assert match is not None
+    asset = await client.get(match.group(1), headers={"Accept-Encoding": "gzip"})
+    assert asset.status_code == 200
+    assert asset.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert asset.headers["Content-Encoding"] == "gzip"
+    # Pages carry the CSRF token, so they are never compressed (BREACH).
+    assert "Content-Encoding" not in page.headers
 
 
 async def test_login_with_correct_password_succeeds(anonymous_client, db_session_factory):
@@ -199,9 +219,22 @@ async def test_totp_enrollment_and_login_flow(anonymous_client, db_session_facto
     assert step1.headers["location"].startswith("/login/totp")
     assert "session" not in anonymous_client.cookies
 
+    # The code that confirmed the enrollment is used up: seen by somebody
+    # else, it must not open a session within its remaining seconds.
+    csrf_token = anonymous_client.cookies.get("csrftoken")
+    totp = pyotp.TOTP(secret)
+    async with db_session_factory() as session:
+        used = await session.scalar(select(User.totp_last_timestep))
+    assert used is not None
+    replay = await anonymous_client.post(
+        "/login/totp", data={"code": totp.generate_otp(used), "csrf_token": csrf_token}
+    )
+    assert replay.status_code == 401
+    assert "session" not in anonymous_client.cookies
+
     csrf_token = anonymous_client.cookies.get("csrftoken")
     step2 = await anonymous_client.post(
-        "/login/totp", data={"code": pyotp.TOTP(secret).now(), "csrf_token": csrf_token}
+        "/login/totp", data={"code": totp.generate_otp(used + 1), "csrf_token": csrf_token}
     )
     assert step2.status_code == 303
     assert "session" in anonymous_client.cookies

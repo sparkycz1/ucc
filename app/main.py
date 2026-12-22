@@ -8,11 +8,14 @@ from pathlib import Path
 
 import redis.asyncio as aioredis
 from fastapi import FastAPI, Request, Response
+from fastapi import status as status_codes
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth.middleware import require_auth
+from app.core import redis_client
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.proxy_headers import ProxyHeadersMiddleware
@@ -68,11 +71,12 @@ CONTENT_SECURITY_POLICY = (
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # One long-lived Redis connection pool for the *login rate limiter*
-    # (app.auth.rate_limit) — nothing to do with the task queue, which is
-    # Celery and talks to Redis from the worker processes on its own. Kept
-    # here so a burst of login attempts doesn't open a fresh connection per
-    # request.
+    # (app.auth.rate_limit) and the helpers in app.core.redis_client —
+    # nothing to do with the task queue, which is Celery and talks to Redis
+    # from the worker processes on its own. Kept here so a burst of login
+    # attempts doesn't open a fresh connection per request.
     app.state.redis = aioredis.from_url(settings.redis_url)
+    redis_client.share(app.state.redis)
     # The auth middleware (app.auth.middleware) needs a DB session but runs
     # outside FastAPI's dependency injection — this is what it opens one
     # from. Kept on app.state (like `redis` above) rather than imported
@@ -82,6 +86,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         yield
     finally:
+        redis_client.share(None)
         await app.state.redis.aclose()
 
 
@@ -97,7 +102,14 @@ def create_app() -> FastAPI:
         openapi_url=None,
     )
 
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    # Compressed here and only here: pages mix secrets (the CSRF token) with
+    # request-controlled text, which compression would let an attacker on the
+    # network measure (BREACH). The public CSS/JS has nothing to leak.
+    app.mount(
+        "/static",
+        GZipMiddleware(StaticFiles(directory=str(STATIC_DIR)), minimum_size=1024),
+        name="static",
+    )
 
     # Registered first so it ends up outermost (see the `_require_auth`
     # comment below for why registration order maps to layering here) —
@@ -159,6 +171,9 @@ def create_app() -> FastAPI:
         # Vendored static assets stay cacheable.
         if not request.url.path.startswith("/static/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif "v" in request.query_params and response.status_code == status_codes.HTTP_200_OK:
+            # `static_url()`: the URL changes whenever the content does.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         if settings.is_production:
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response

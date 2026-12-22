@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ t(request, "totp_challenge.title") }} — ucc</title>
-  <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
-  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="icon" href="{{ favicon_href() or static_url('img/favicon.svg') }}">
+  <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
 </head>
 <body class="auth-body">
   {% from "partials/_brand.html" import render as render_brand %}
@@ -48,6 +48,6 @@
       {% endif %}
     </div>
   </main>
-  <script src="/static/js/webauthn.js" defer></script>
+  <script src="{{ static_url('js/webauthn.js') }}" defer></script>
 </body>
 </html>

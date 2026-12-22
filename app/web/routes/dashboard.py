@@ -8,10 +8,9 @@ already hides links a role can't use.
 from __future__ import annotations
 
 import uuid
-from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import Select, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
@@ -23,7 +22,7 @@ from app.db.models.role import Permission
 from app.db.models.scheduled_task import ScheduledTask
 from app.db.models.user import User
 from app.db.session import get_db
-from app.scheduling.targets import task_within_scope
+from app.scheduling.targets import tasks_within_scope
 from app.services.access_scope import allowed_fabric_ids
 from app.web.templating import templates
 
@@ -33,37 +32,40 @@ router = APIRouter()
 async def _inventory_stats(db: AsyncSession, scope: set[uuid.UUID] | None) -> dict[str, int]:
     """Counts across every Fabric `scope` allows (`None` = all)."""
 
-    def scoped(query: Select[Any]) -> Select[Any]:
-        return query if scope is None else query.where(Console.fabric_id.in_(scope))
-
-    fabric_query = select(func.count()).select_from(Fabric)
-    failing_query = (
-        select(func.count()).select_from(Fabric).where(Fabric.last_sync_error.is_not(None))
+    count = func.count
+    fabrics = select(count(), count().filter(Fabric.last_sync_error.is_not(None))).select_from(
+        Fabric
+    )
+    consoles = select(
+        count(),
+        count().filter(Console.os_update_available.is_not(None)),
+        count().filter(Console.auto_update_schedule.is_not(None)),
+    ).select_from(Console)
+    devices = (
+        select(
+            count(),
+            count().filter(Device.is_online.is_(False)),
+            count().filter(device_has_update()),
+        )
+        .select_from(Device)
+        .join(Console, Device.console_id == Console.id)
     )
     if scope is not None:
-        fabric_query = fabric_query.where(Fabric.id.in_(scope))
-        failing_query = failing_query.where(Fabric.id.in_(scope))
-    consoles = scoped(select(func.count()).select_from(Console))
-    devices = scoped(
-        select(func.count()).select_from(Device).join(Console, Device.console_id == Console.id)
-    )
+        fabrics = fabrics.where(Fabric.id.in_(scope))
+        consoles = consoles.where(Console.fabric_id.in_(scope))
+        devices = devices.where(Console.fabric_id.in_(scope))
+    fabric_total, failing = (await db.execute(fabrics)).one()
+    console_total, console_updates, auto_updates = (await db.execute(consoles)).one()
+    device_total, offline, device_updates = (await db.execute(devices)).one()
     return {
-        "fabrics": (await db.execute(fabric_query)).scalar_one(),
-        "fabrics_failing": (await db.execute(failing_query)).scalar_one(),
-        "consoles": (await db.execute(consoles)).scalar_one(),
-        "consoles_with_update": (
-            await db.execute(consoles.where(Console.os_update_available.is_not(None)))
-        ).scalar_one(),
-        "consoles_with_auto_update": (
-            await db.execute(consoles.where(Console.auto_update_schedule.is_not(None)))
-        ).scalar_one(),
-        "devices": (await db.execute(devices)).scalar_one(),
-        "devices_offline": (
-            await db.execute(devices.where(Device.is_online.is_(False)))
-        ).scalar_one(),
-        "devices_with_update": (
-            await db.execute(devices.where(device_has_update()))
-        ).scalar_one(),
+        "fabrics": fabric_total,
+        "fabrics_failing": failing,
+        "consoles": console_total,
+        "consoles_with_update": console_updates,
+        "consoles_with_auto_update": auto_updates,
+        "devices": device_total,
+        "devices_offline": offline,
+        "devices_with_update": device_updates,
     }
 
 
@@ -85,9 +87,7 @@ async def show_dashboard(
             .where(ScheduledTask.is_enabled.is_(True))
             .order_by(ScheduledTask.next_run_at.is_(None), ScheduledTask.next_run_at.asc())
         )
-        enabled_tasks = [
-            task for task in result.scalars().all() if await task_within_scope(db, user, task)
-        ]
+        enabled_tasks = await tasks_within_scope(db, user, result.scalars().all())
         context["upcoming_tasks"] = enabled_tasks[:5]
         context["enabled_task_count"] = len(enabled_tasks)
 
@@ -103,7 +103,7 @@ async def show_dashboard(
             await db.execute(
                 select(func.count())
                 .select_from(AuditLogEntry)
-                .where(AuditLogEntry.outcome == AuditOutcome.DENIED)
+                .where(AuditLogEntry.outcome.in_([AuditOutcome.DENIED, AuditOutcome.FAILURE]))
             )
         ).scalar_one()
 

@@ -31,10 +31,11 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
-from app.audit import log_event
+from app.audit import PURGE_ACTION, log_event, purge_before
 from app.core.app_settings import get_or_create_app_settings
+from app.core.security import DecryptionError
 from app.db import session as db_session
-from app.db.models.audit_log import AuditLogEntry, AuditOutcome
+from app.db.models.audit_log import AuditOutcome
 from app.db.models.fabric import Fabric
 from app.db.models.notification_log import NotificationLog
 from app.db.models.notification_rule import NotificationEventType
@@ -65,33 +66,41 @@ async def _sync_fabric(fabric_id: str) -> dict[str, Any]:
             return {"ok": False, "error": "Fabric not found."}
         try:
             result = await apply_fabric_sync(session, fabric)
-        except SiteManagerError as exc:
+        except Exception as exc:  # noqa: BLE001 - any failure must show on the Fabric
+            # Expected: Site Manager said no, or the stored key can't be
+            # decrypted (`ENCRYPTION_KEY` changed). Anything else is a bug,
+            # but the Fabric must not go on looking healthy because of it.
+            if isinstance(exc, (SiteManagerError, DecryptionError)):
+                error = str(exc)
+            else:
+                logger.exception("sync_fabric(%s) crashed", fabric_id)
+                error = f"Unexpected error during the sync ({type(exc).__name__})."
             await session.rollback()
             fabric = await session.get(Fabric, uuid.UUID(fabric_id))
             if fabric is None:
                 return {"ok": False, "error": "Fabric not found."}
             was_failing = fabric.last_sync_error is not None
-            fabric.last_sync_error = str(exc)[:2000]
+            fabric.last_sync_error = error[:2000]
             await session.commit()
             if not was_failing:
                 await notify(
                     session,
                     NotificationEventType.FABRIC_SYNC_FAILED,
                     fabric=fabric,
-                    context={"details": str(exc)},
+                    context={"details": error},
                 )
                 await log_event(
                     session,
                     actor=_SYNC_ACTOR,
                     action="fabric.sync",
-                    summary=f'Inventory sync of Fabric "{fabric.name}" failed: {exc}',
+                    summary=f'Inventory sync of Fabric "{fabric.name}" failed: {error}',
                     outcome=AuditOutcome.FAILURE,
                     target_type="fabric",
                     target_id=fabric.id,
                     target_label=fabric.name,
                 )
-            logger.warning("sync_fabric(%s) failed: %s", fabric_id, exc)
-            return {"ok": False, "error": str(exc)}
+            logger.warning("sync_fabric(%s) failed: %s", fabric_id, error)
+            return {"ok": False, "error": error}
         await session.commit()
     await publish_fabric_event(fabric_id, KIND_INVENTORY)
     # Lazy: release_jobs imports this module's siblings, and is only needed
@@ -166,12 +175,10 @@ async def _purge_old_audit_log_entries() -> None:
     interval of its own (only *how many days to keep* is configurable, on the
     Settings page).
 
-    Only ever deletes from the oldest end (`created_at < cutoff`), never
-    from the middle — the hash chain's tip (`AuditChainState.last_hash`)
-    always reflects the newest entry regardless of what's pruned from the
-    beginning, so this can never invalidate `app.audit.verify_chain` for
-    the entries that remain (see the Architecture wiki page). Skipped
-    entirely when retention is unset (`None` = keep forever, the default).
+    Only ever deletes from the oldest end, never from the middle, and
+    records where it stopped, so `app.audit.verify_chain` keeps passing for
+    the entries that remain (see `app.audit.purge_before`). Skipped entirely
+    when retention is unset (`None` = keep forever, the default).
     """
     async with db_session.AsyncSessionLocal() as session:
         app_settings = await get_or_create_app_settings(session)
@@ -179,21 +186,16 @@ async def _purge_old_audit_log_entries() -> None:
         if not retention_days:
             return
 
-        cutoff = datetime.now(UTC) - timedelta(days=retention_days)
-        count_result = await session.execute(
-            select(func.count()).select_from(AuditLogEntry).where(AuditLogEntry.created_at < cutoff)
+        deleted_count = await purge_before(
+            session, datetime.now(UTC) - timedelta(days=retention_days)
         )
-        deleted_count = count_result.scalar_one()
         if not deleted_count:
             return
-
-        await session.execute(delete(AuditLogEntry).where(AuditLogEntry.created_at < cutoff))
-        await session.commit()
 
         await log_event(
             session,
             actor=_AUDIT_PURGE_ACTOR,
-            action="audit_log.purge",
+            action=PURGE_ACTION,
             summary=(
                 f"Purged {deleted_count} audit log entr"
                 f"{'y' if deleted_count == 1 else 'ies'} older than "

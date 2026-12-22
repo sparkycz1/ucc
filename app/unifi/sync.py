@@ -1,13 +1,14 @@
 """Mirror one Fabric's inventory from Site Manager into the database.
 
 A full replace per sync: every console/app/site/device the API returns is
-upserted, and every row the API no longer returns is deleted. The database
-never holds anything the operator edited by hand under a Fabric, so there
-is nothing a delete could lose.
+upserted, and every row the API no longer returns is deleted, together with
+its own risk settings if it had any (`app.releases.policy`) — except when
+the API returns no console at all, which is treated as a failure.
 """
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -20,7 +21,13 @@ from app.db.models.console import Console, ConsoleApp
 from app.db.models.device import Device
 from app.db.models.fabric import Fabric
 from app.db.models.site import Site
-from app.unifi.client import DeviceInfo, HostInfo, SiteInfo, SiteManagerClient
+from app.unifi.client import (
+    DeviceInfo,
+    HostInfo,
+    SiteInfo,
+    SiteManagerClient,
+    SiteManagerError,
+)
 
 
 @dataclass(frozen=True)
@@ -38,9 +45,17 @@ class Inventory:
 
 
 async def fetch_inventory(client: SiteManagerClient) -> Inventory:
-    return Inventory(
-        hosts=await client.hosts(), sites=await client.sites(), devices=await client.devices()
-    )
+    """The three listings at once: they are independent, and one after
+    another a large Fabric spends most of its sync waiting."""
+    try:
+        async with asyncio.TaskGroup() as group:
+            hosts = group.create_task(client.hosts())
+            sites = group.create_task(client.sites())
+            devices = group.create_task(client.devices())
+    except ExceptionGroup as failed:
+        # The first failure cancels the rest; callers expect it by itself.
+        raise failed.exceptions[0] from None
+    return Inventory(hosts=hosts.result(), sites=sites.result(), devices=devices.result())
 
 
 def _apply_apps(console: Console, host: HostInfo) -> None:
@@ -50,7 +65,7 @@ def _apply_apps(console: Console, host: HostInfo) -> None:
         seen.add(name)
         app = by_name.get(name)
         if app is None:
-            app = ConsoleApp(name=name)
+            app = by_name[name] = ConsoleApp(name=name)
             console.apps.append(app)
         app.version = version
         app.update_available = update
@@ -60,6 +75,9 @@ def _apply_apps(console: Console, host: HostInfo) -> None:
 async def apply_inventory(db: AsyncSession, fabric: Fabric, inventory: Inventory) -> SyncResult:
     """Write `inventory` under `fabric`. Does not commit."""
     now = datetime.now(UTC)
+    # Two syncs of one Fabric (the button and the schedule) take turns
+    # instead of inserting the same new device twice.
+    await db.execute(select(Fabric.id).where(Fabric.id == fabric.id).with_for_update())
     result = await db.execute(
         select(Console)
         .where(Console.fabric_id == fabric.id)
@@ -70,6 +88,14 @@ async def apply_inventory(db: AsyncSession, fabric: Fabric, inventory: Inventory
         )
     )
     consoles = {c.host_id: c for c in result.scalars().all()}
+    if consoles and not inventory.hosts:
+        # Far likelier a key that lost its access or a hiccup on UniFi's
+        # side than every console gone at once — and deleting them would
+        # also delete their own risk settings.
+        raise SiteManagerError(
+            "Site Manager returned no consoles at all; keeping the last known inventory. "
+            "If the account really has none left, delete this Fabric."
+        )
 
     seen_hosts: set[str] = set()
     for host in inventory.hosts:
@@ -109,7 +135,7 @@ async def apply_inventory(db: AsyncSession, fabric: Fabric, inventory: Inventory
         for info in wanted:
             site = existing.get(info.site_id)
             if site is None:
-                site = Site(site_id=info.site_id)
+                site = existing[info.site_id] = Site(site_id=info.site_id)
                 console.sites.append(site)
             site.internal_name = info.internal_name
             site.name = info.name
@@ -131,7 +157,7 @@ async def apply_inventory(db: AsyncSession, fabric: Fabric, inventory: Inventory
         for dev_info in wanted_devices:
             device = existing_devices.get(dev_info.mac)
             if device is None:
-                device = Device(mac=dev_info.mac)
+                device = existing_devices[dev_info.mac] = Device(mac=dev_info.mac)
                 console.devices.append(device)
             device.name = dev_info.name
             device.model = dev_info.model

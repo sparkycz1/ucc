@@ -12,21 +12,31 @@ shared office/VPN egress IP with several people logging in.
 Uses `app.state.redis` — a plain `redis.asyncio.Redis` pool opened once in
 `app.main`'s lifespan, so a burst of login attempts doesn't open a fresh
 connection per request. It hits the same Redis *server* the Celery queue
-uses, but shares nothing else with it: this is straight `INCR`/`EXPIRE`, no
+uses, but shares nothing else with it: this is a plain counter with a TTL, no
 queue involvement whatsoever.
 """
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Awaitable
+from typing import Any, Protocol
+
+# INCR and EXPIRE as one step. Two separate commands could leave a counter
+# without a TTL (a crash or a lost connection in between), and that network
+# would then stay locked out for good. `TTL < 0` also repairs a counter an
+# older version left behind that way.
+_INCR_WITH_TTL = """
+local current = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return current
+"""
 
 
 class _RedisLike(Protocol):
-    async def incr(self, key: str) -> int:
-        """Redis INCR."""
-
-    async def expire(self, key: str, seconds: int) -> object:
-        """Redis EXPIRE."""
+    def eval(self, script: str, numkeys: int, *keys_and_args: Any) -> Awaitable[Any]:
+        """Redis EVAL."""
 
 
 async def check_rate_limit(
@@ -36,12 +46,5 @@ async def check_rate_limit(
 
     A fixed-window counter, not a true sliding window — good enough for
     "stop obviously abusive volume" and much cheaper than a sorted-set
-    sliding window. The window's TTL is set on the first increment; if a
-    crash happened between `INCR` and `EXPIRE` the key could rarely be left
-    without one, which only makes that one window run a little long — it
-    can never make the limit looser, so it isn't a security concern.
-    """
-    current = await redis.incr(key)
-    if current == 1:
-        await redis.expire(key, window_seconds)
-    return current <= limit
+    sliding window."""
+    return int(await redis.eval(_INCR_WITH_TTL, 1, key, window_seconds)) <= limit

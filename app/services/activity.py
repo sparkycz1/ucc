@@ -18,30 +18,21 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import redis.asyncio as aioredis
-
-from app.core.config import get_settings
+from app.core.redis_client import redis_connection
 
 logger = logging.getLogger(__name__)
 
 _PREFIX = "ucc:activity:"
 
 
-def _client() -> aioredis.Redis:
-    return aioredis.from_url(get_settings().redis_url)
-
-
 async def _mark(kind: str, key: str, ttl: int | None) -> None:
     try:
-        client = _client()
-        try:
+        async with redis_connection() as client:
             if ttl is None:
                 await client.zrem(_PREFIX + kind, key)
             else:
                 await client.zadd(_PREFIX + kind, {key: time.time() + ttl})
                 await client.expire(_PREFIX + kind, ttl)
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - informational only
         logger.debug("activity: Redis unreachable, %s %s not marked", kind, key)
 
@@ -66,10 +57,7 @@ async def running(kind: str, key: str, ttl: int) -> AsyncIterator[None]:
 async def count(kind: str) -> int:
     """How many of `kind` are running now (expired marks don't count)."""
     try:
-        client = _client()
-        try:
+        async with redis_connection() as client:
             return int(await client.zcount(_PREFIX + kind, time.time(), "+inf"))
-        finally:
-            await client.aclose()
     except Exception:  # noqa: BLE001 - informational only
         return 0

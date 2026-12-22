@@ -504,6 +504,7 @@ async def update_rule(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        await db.refresh(rule)
         return await _render_rule_form(
             request,
             db,
@@ -580,14 +581,28 @@ def _rule_to_yaml_dict(
     }
 
 
+def _yaml_section(data: dict[str, Any], key: str) -> dict[str, Any]:
+    value = data.get(key) or {}
+    if not isinstance(value, dict):
+        raise ValueError(f'Rule "{data.get("name")}": "{key}" must be a mapping.')
+    return value
+
+
+def _yaml_names(data: dict[str, Any], key: str) -> list[str]:
+    value = data.get(key) or []
+    if not isinstance(value, list):
+        raise ValueError(f'"{key}" must be a list.')
+    return [str(item) for item in value]
+
+
 async def _apply_yaml_rule(db: AsyncSession, data: dict[str, Any]) -> tuple[NotificationRule, bool]:
     """Upserts one rule from a parsed YAML dict (`_rule_to_yaml_dict`'s
     shape) — matched by `name`. Returns `(rule, created)`. Raises
     `ValueError` on anything invalid; the caller rolls back the whole
     import on the first bad rule rather than leaving a partial import
     applied."""
-    if not isinstance(data, dict) or not data.get("name"):
-        raise ValueError("Each rule needs at least a \"name\".")
+    if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"]:
+        raise ValueError("Each rule needs at least a \"name\" (text).")
 
     result = await db.execute(select(NotificationRule).where(NotificationRule.name == data["name"]))
     rule = result.scalar_one_or_none()
@@ -595,7 +610,7 @@ async def _apply_yaml_rule(db: AsyncSession, data: dict[str, Any]) -> tuple[Noti
     if rule is None:
         rule = NotificationRule(name=data["name"])
 
-    event_types = [str(e) for e in (data.get("event_types") or [])]
+    event_types = _yaml_names(data, "event_types")
     try:
         payload = NotificationRuleCreate(
             name=data["name"],
@@ -630,9 +645,9 @@ async def _apply_yaml_rule(db: AsyncSession, data: dict[str, Any]) -> tuple[Noti
     else:
         rule.custom_template_id = None
 
-    recipients = data.get("recipients") or {}
-    emails = [str(e) for e in (recipients.get("users") or [])]
-    role_names = [str(r) for r in (recipients.get("roles") or [])]
+    recipients = _yaml_section(data, "recipients")
+    emails = _yaml_names(recipients, "users")
+    role_names = _yaml_names(recipients, "roles")
     if emails:
         user_result = await db.execute(select(User).where(User.email.in_(emails)))
         rule.users = list(user_result.scalars().all())
@@ -644,11 +659,19 @@ async def _apply_yaml_rule(db: AsyncSession, data: dict[str, Any]) -> tuple[Noti
     else:
         rule.roles = []
 
-    scope = data.get("scope") or {}
-    fabric_names = [str(f) for f in (scope.get("fabrics") or [])]
+    fabric_names = _yaml_names(_yaml_section(data, "scope"), "fabrics")
     if fabric_names:
         fabric_result = await db.execute(select(Fabric).where(Fabric.name.in_(fabric_names)))
         rule.fabrics = list(fabric_result.scalars().all())
+        # Not dropped silently like an unknown recipient: a rule left with no
+        # Fabric at all applies to every Fabric.
+        missing = set(fabric_names) - {f.name for f in rule.fabrics}
+        if missing:
+            raise ValueError(
+                f'Rule "{data["name"]}": no Fabric named '
+                + ", ".join(f'"{name}"' for name in sorted(missing))
+                + "."
+            )
     else:
         rule.fabrics = []
 
@@ -1090,6 +1113,7 @@ async def update_custom_template(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        await db.refresh(template)
         return await _rerender(
             [f'A template named "{payload.name}" already exists.'],
             status.HTTP_409_CONFLICT,

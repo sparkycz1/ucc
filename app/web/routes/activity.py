@@ -11,6 +11,8 @@ Fabric is named, so any signed-in account may see it.
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,10 +29,13 @@ router = APIRouter()
 @router.get("/activity")
 async def activity_fragment(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
     queue = await assessment_queue(db, await get_or_create_app_settings(db))
-    assessing = await ai_slots.in_use() or 0
+    in_use, syncs, catalog = await asyncio.gather(
+        ai_slots.in_use(), activity.count("sync"), activity.count("catalog")
+    )
+    assessing = in_use or 0
     counts = {
-        "syncs": await activity.count("sync"),
-        "catalog": await activity.count("catalog"),
+        "syncs": syncs,
+        "catalog": catalog,
         "assessing": assessing,
         # Queued includes the ones running; show those waiting apart.
         "waiting": max(queue.queued - assessing, 0),

@@ -205,6 +205,15 @@ def parse_answer(text: str | None) -> AssessmentResult:
         ) from exc
 
 
+_EVIDENCE_TAG = re.compile(r"<\s*(/?)\s*evidence\b", re.IGNORECASE)
+
+
+def _quoted(text: str) -> str:
+    """Untrusted text for inside the `<evidence>` block: a post can't close
+    the block early and continue as if it were ucc speaking."""
+    return _EVIDENCE_TAG.sub(r"(\1evidence", text)
+
+
 def build_prompt(
     *,
     label: str,
@@ -224,14 +233,14 @@ def build_prompt(
     lines.append("<evidence>")
     budget = max_chars
     if evidence.release is not None and evidence.release.notes:
-        notes = evidence.release.notes[: budget // 4]
+        notes = _quoted(evidence.release.notes[: budget // 4])
         lines.append(f"## Official release notes ({evidence.release.url})\n{notes}\n")
         budget -= len(notes)
     if not evidence.items:
         lines.append("(No user reports were found.)")
     # Highest-scored first, so the budget is spent on what people agreed with.
     for item in sorted(evidence.items, key=lambda i: i.score or 0, reverse=True):
-        block = (
+        block = _quoted(
             f"## [{item.kind}] {item.title}"
             + (f" (score {item.score})" if item.score is not None else "")
             + (f" {item.created_at}" if item.created_at else "")
@@ -243,7 +252,7 @@ def build_prompt(
         budget -= len(block)
     lines.append("</evidence>")
     if evidence.errors:
-        lines.append("Sources that could not be read: " + "; ".join(evidence.errors))
+        lines.append("Sources that could not be read: " + _quoted("; ".join(evidence.errors)))
     return "\n".join(lines)
 
 
