@@ -125,7 +125,7 @@ dev = [
     "types-authlib>=1.9.12.20261220",
     "types-croniter>=8.0.0.20261217",
     "types-ldap3>=2.9.13.20261220",
-    "types-pyyaml>=6.0.12.20261220",
+    "types-pyyaml>=6.0.12.20261223",
 ]
 # Coverage-guided fuzzing (`fuzz/`, `.github/workflows/fuzz.yml`). Atheris
 # ships Linux wheels only and none for Python 3.15 yet, so the fuzz
