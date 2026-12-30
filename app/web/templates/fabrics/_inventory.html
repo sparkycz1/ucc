@@ -3,11 +3,11 @@
   {%- if policy.risk_from in ('console', 'device') or policy.stages_from in ('console', 'device') %}
     <span class="badge badge-tag" title="{{ t(request, 'policy.own_hint') }}">{{ t(request, "policy.own", level=policy.max_risk_level) }}{% for stage in policy.hidden_stages | sort %} −{{ stage }}{% endfor %}</span>
   {%- endif %}
-  {%- if request.state.user.has_permission('fabric.manage') %} <a href="{{ url }}" class="settings-link" title="{{ t(request, 'policy.edit_hint') }}" aria-label="{{ t(request, 'policy.edit_hint') }}">⚙</a>{% endif %}
+  {%- if request.state.user.has_permission('fabric.manage') %} <a href="{{ url }}" class="settings-link" title="{{ t(request, 'policy.edit_hint') }}" aria-label="{{ t(request, 'policy.edit_hint') }}"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-settings"/></svg></a>{% endif %}
 {%- endmacro %}
 <p class="hint">
   {% if fabric.last_sync_error %}
-    <span class="badge badge-error">{{ t(request, "fabrics.sync_failed") }}</span> {{ fabric.last_sync_error }}
+    <span class="badge badge-error">{{ t(request, "fabrics.sync_failed") }}</span> {{ message_text(request, fabric.last_sync_error) }}
   {% elif fabric.last_sync_at %}
     {{ t(request, "fabrics.last_synced", when=(fabric.last_sync_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
   {% else %}
@@ -60,9 +60,9 @@
       </div>
     {% endif %}
 
-    <div class="table-scroll">
+    <div class="table-scroll table-cards-wrap">
 
-    <table class="data-table">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "fabrics.table.component") }}</th>
@@ -96,8 +96,8 @@
 
     {% if console.devices %}
     <h3>{{ t(request, "fabrics.devices_heading", count=(console.devices | length)) }}</h3>
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "fabrics.table.device") }}</th>

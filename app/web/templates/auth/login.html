@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ request.state.locale.code }}">
+<html lang="{{ request.state.locale.code }}" data-theme="{{ ui_theme(request) }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,10 +13,10 @@
     <span class="brand">{{ render_brand('auth') }}</span>
     <div class="panel">
       {% if oidc_error %}
-        <div class="alert alert-error"><p>{{ oidc_error }}</p></div>
+        <div class="alert alert-error"><p>{{ message_text(request, oidc_error) }}</p></div>
       {% endif %}
       {% if error %}
-        <div class="alert alert-error"><p>{{ error }}</p></div>
+        <div class="alert alert-error"><p>{{ message_text(request, error) }}</p></div>
       {% endif %}
 
       {# Step one of two: just the account, no password field here — see

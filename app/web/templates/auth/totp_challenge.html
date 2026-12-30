@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ request.state.locale.code }}">
+<html lang="{{ request.state.locale.code }}" data-theme="{{ ui_theme(request) }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,7 +15,7 @@
       <h2>{{ t(request, "totp_challenge.heading") }}</h2>
 
       {% if error %}
-        <div class="alert alert-error"><p>{{ error }}</p></div>
+        <div class="alert alert-error"><p>{{ message_text(request, error) }}</p></div>
       {% endif %}
 
       {% if show_totp_form %}

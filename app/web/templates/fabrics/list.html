@@ -15,8 +15,8 @@
   </div>
 
   {% if fabrics %}
-  <div class="table-scroll">
-  <table class="data-table">
+  <div class="table-scroll table-cards-wrap">
+  <table class="data-table table-cards">
     <thead>
       <tr>
         <th>{{ t(request, "fabrics.table.name") }}</th>
@@ -39,7 +39,7 @@
           <td>{% if count.updates %}<span class="badge badge-warn">{{ count.updates }}</span>{% else %}—{% endif %}</td>
           <td>
             {% if fabric.last_sync_error %}
-              <span class="badge badge-error" title="{{ fabric.last_sync_error }}">{{ t(request, "fabrics.sync_failed") }}</span>
+              <span class="badge badge-error" title="{{ message_text(request, fabric.last_sync_error) }}">{{ t(request, "fabrics.sync_failed") }}</span>
             {% elif fabric.last_sync_at %}
               {{ fabric.last_sync_at | local_time('%Y-%m-%d %H:%M %Z') }}
             {% else %}

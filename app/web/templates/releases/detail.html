@@ -64,7 +64,7 @@
       <p class="hint">{{ t(request, "releases.waiting") }}</p>
     {% endif %}
     {% if release.assessment_error %}
-      <div class="alert alert-warn"><p>{{ release.assessment_error }}</p></div>
+      <div class="alert alert-warn"><p>{{ message_text(request, release.assessment_error) }}</p></div>
     {% endif %}
     {% if release.sources %}
       <h3>{{ t(request, "releases.sources") }}</h3>
@@ -124,8 +124,8 @@
   <section class="panel">
     <h2>{{ t(request, "releases.affected", count=(affected | length)) }}</h2>
     {% if affected %}
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "nav.fabrics") }}</th>
@@ -154,8 +154,8 @@
   {% if running %}
   <section class="panel">
     <h2>{{ t(request, "releases.running", count=(running | length)) }}</h2>
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "nav.fabrics") }}</th>
@@ -180,8 +180,8 @@
   <section class="panel">
     <h2>{{ t(request, "releases.history") }}</h2>
     {% if history %}
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "releases.history.when") }}</th>

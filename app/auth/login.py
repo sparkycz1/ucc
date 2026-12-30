@@ -19,9 +19,10 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.auth import totp as totp_module
 from app.auth.ldap import LdapUnavailableError
@@ -55,13 +56,32 @@ async def find_user_for_login(db: AsyncSession, username: str) -> User | None:
 
 
 async def _register_failed_attempt(db: AsyncSession, user: User) -> None:
-    user.failed_login_attempts += 1
-    if user.failed_login_attempts >= _MAX_FAILED_ATTEMPTS:
+    # A lockout that has run out starts the count again. Both are decided by
+    # the database from the row as it is now, so that attempts made at the
+    # same moment all count.
+    ran_out = User.locked_until <= datetime.now(UTC)
+    counted = await db.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(
+            failed_login_attempts=case((ran_out, 1), else_=User.failed_login_attempts + 1),
+            locked_until=case((ran_out, None), else_=User.locked_until),
+        )
+        .returning(User.failed_login_attempts, User.locked_until)
+        .execution_options(synchronize_session=False)
+    )
+    attempts, locked_until = counted.one()
+    set_committed_value(user, "failed_login_attempts", attempts)
+    set_committed_value(user, "locked_until", locked_until)
+    if attempts >= _MAX_FAILED_ATTEMPTS:
         user.locked_until = datetime.now(UTC) + _LOCKOUT_DURATION
     await db.commit()
 
 
-async def _reset_failed_attempts(db: AsyncSession, user: User) -> None:
+async def reset_failed_attempts(db: AsyncSession, user: User) -> None:
+    """Called once somebody is really in — after the *last* factor. A
+    correct password alone must not clear the count: whoever knows it could
+    otherwise try codes forever by typing it again now and then."""
     if user.failed_login_attempts or user.locked_until is not None:
         user.failed_login_attempts = 0
         user.locked_until = None
@@ -108,7 +128,6 @@ async def check_password(
             await _register_failed_attempt(db, user)
             return PasswordCheckResult(ok=False, user=user, reason="invalid_credentials")
 
-    await _reset_failed_attempts(db, user)
     return PasswordCheckResult(ok=True, user=user, reason="")
 
 
@@ -144,16 +163,27 @@ async def consume_recovery_code(db: AsyncSession, user: User, code: str) -> bool
     `app/web/routes/auth.py`, which need the same check without the
     lockout side effects `verify_totp_step` applies (those are only
     appropriate mid-login, before the user has proven anything at all)."""
+    normalized = totp_module.normalize_recovery_code(code)
+    if normalized is None:
+        # An ordinary (mistyped) 6-digit code: no need for a slow hash
+        # comparison with each of the account's recovery codes.
+        return False
     result = await db.execute(
         select(TotpRecoveryCode).where(
             TotpRecoveryCode.user_id == user.id, TotpRecoveryCode.used_at.is_(None)
         )
     )
     for recovery_code in result.scalars().all():
-        if await verify_password_async(recovery_code.code_hash, code):
-            recovery_code.used_at = datetime.now(UTC)
+        if await verify_password_async(recovery_code.code_hash, normalized):
+            # Only the request that marks it used may have it.
+            used = await db.scalar(
+                update(TotpRecoveryCode)
+                .where(TotpRecoveryCode.id == recovery_code.id, TotpRecoveryCode.used_at.is_(None))
+                .values(used_at=datetime.now(UTC))
+                .returning(TotpRecoveryCode.id)
+            )
             await db.commit()
-            return True
+            return used is not None
     return False
 
 
@@ -171,7 +201,7 @@ async def verify_totp_step(db: AsyncSession, user: User, code: str) -> bool:
         matched = await consume_recovery_code(db, user, code)
 
     if matched:
-        await _reset_failed_attempts(db, user)
+        await reset_failed_attempts(db, user)
         return True
     await _register_failed_attempt(db, user)
     return False

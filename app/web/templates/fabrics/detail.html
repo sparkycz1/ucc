@@ -27,6 +27,8 @@
     <div class="alert alert-ok"><p>{{ t(request, "fabrics.sync_queued") }}</p></div>
   {% endif %}
 
+  {# Drawn once, used by every settings link in the inventory (lucide: settings-2). #}
+  <svg hidden><symbol id="icon-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol></svg>
   <div id="fabric-inventory"
        hx-get="/fabrics/{{ fabric.id }}/inventory-panel"
        hx-trigger="every 120s, live-inventory from:body, live-updates from:body"

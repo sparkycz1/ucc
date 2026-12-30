@@ -23,7 +23,7 @@ import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 
 # The canonical repo this version's commit hash links to, for the Settings
 # page's "view this commit on GitHub" link. A fork should update this.
@@ -56,7 +56,3 @@ def get_git_commit() -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout.strip() or None
-
-
-def commit_url(commit: str) -> str:
-    return f"{REPOSITORY_URL}/commit/{commit}"

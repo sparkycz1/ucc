@@ -36,19 +36,16 @@
   {% endif %}
 
   {% if releases %}
-  <div class="table-scroll">
-  <table class="data-table">
+  <div class="table-scroll table-cards-wrap">
+  <table class="data-table table-cards">
     <thead>
       <tr>
         <th>{{ t(request, "releases.table.release") }}</th>
         <th>{{ t(request, "releases.table.from_to") }}</th>
-        <th>{{ t(request, "releases.table.stage") }}</th>
         <th>{{ t(request, "releases.table.risk") }}</th>
         <th>{{ t(request, "releases.table.why") }}</th>
-        <th>{{ t(request, "releases.sources") }}</th>
         <th>{{ t(request, "releases.table.waiting") }}</th>
         <th>{{ t(request, "releases.table.assessed") }}</th>
-        <th><span class="visually-hidden">{{ t(request, "catalog.more") }}</span></th>
       </tr>
     </thead>
     <tbody>
@@ -58,20 +55,22 @@
           <td>
             <a href="/releases/{{ release.id }}">{{ release.title or t(request, "releases.kind." ~ release.kind) }}</a>
             <span class="hint" title="{{ release.product }}">{{ model_names.get(release.product, release.product) }}</span>
+            {{ stage_badge(release.stage) }}
           </td>
           <td class="nowrap">
             {% for installed in current_versions.get(release.id, []) %}{{ version_link(release.kind, release.product, installed) }}{% if not loop.last %}, {% endif %}{% endfor %}
             {% if current_versions.get(release.id) %} → {% endif %}
             <strong>{{ version_link(release.kind, release.product, release.version) }}</strong>
           </td>
-          <td>{{ stage_badge(release.stage) }}</td>
           <td>
             {{ risk_badge(release.effective_risk_level) }}
             {% if release.manual_risk_level is not none %}<span class="badge" title="{{ t(request, 'releases.manual_hint') }}">{{ t(request, "releases.manual") }}</span>{% endif %}
             {% if release.is_allowed %}<span class="badge badge-ok">{{ t(request, "releases.allowed") }}</span>{% endif %}
           </td>
-          <td class="text-cell">{{ release.short_reason or '—' }}</td>
-          <td>{{ source_links(release) }}</td>
+          <td class="text-cell">
+            {% if release.short_reason %}<div>{{ release.short_reason }}</div>{% endif %}
+            {{ source_links(release) }}
+          </td>
           <td class="waiting-list">
             {% set items = waiting.get(release.id, []) %}
             {% if count and count.targets > 1 %}
@@ -83,12 +82,11 @@
             {% else %}—{% endfor %}
             {% if items | length > 8 %}<a href="/releases/{{ release.id }}">{{ t(request, "releases.and_more", count=(items | length) - 8) }}</a>{% endif %}
           </td>
-          <td>
+          <td class="nowrap">
             {% if release.assessed_at %}{{ release.assessed_at | local_time('%Y-%m-%d %H:%M') }}
-            {% elif release.assessment_error %}<span class="badge badge-error" title="{{ release.assessment_error }}">{{ t(request, "releases.failed") }}</span>
+            {% elif release.assessment_error %}<span class="badge badge-error" title="{{ message_text(request, release.assessment_error) }}">{{ t(request, "releases.failed") }}</span>
             {% else %}—{% endif %}
           </td>
-          <td class="nowrap"><a class="button button-secondary button-small" href="/releases/{{ release.id }}" title="{{ t(request, 'catalog.more_hint') }}">{{ t(request, "catalog.more") }}</a></td>
         </tr>
       {% endfor %}
     </tbody>

@@ -60,7 +60,7 @@ jobs:
         run: uv run mypy app alembic tests
 
       - name: pytest
-        run: uv run pytest -q
+        run: uv run pytest -q -n auto
 
       - name: alembic — exactly one head
         env:
@@ -129,6 +129,33 @@ jobs:
           uv run alembic downgrade base
           uv run alembic upgrade head
 
+  browser:
+    # Every main page in a real browser, under the real Content Security
+    # Policy (e2e/test_pages.py). A CSP violation or a script error is
+    # invisible to the Python suite above — the route returns 200 — and
+    # shows up only as a dead widget and a console error.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          # Downloaded wheels cached between runs (keyed on uv.lock).
+          enable-cache: true
+
+      - name: Install Python 3.15
+        run: uv python install 3.15
+
+      - name: Install dependencies
+        run: uv sync --locked --group e2e
+
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+
+      - name: Browser smoke test
+        run: uv run pytest -q e2e
+
   security:
     runs-on: ubuntu-latest
     steps:
@@ -158,6 +185,7 @@ jobs:
       # touches uv.lock or this project's own venv.
       - name: pip-audit (known CVEs in locked dependencies)
         run: uvx pip-audit@2.10.1 --strict -r requirements-audit.txt
+
   dependency-review:
     # Only meaningful on a PR — it diffs the base branch against the PR's
     # head to flag what a PR specifically *introduces* (a newly-added

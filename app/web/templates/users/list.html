@@ -13,7 +13,7 @@
   </div>
 
   {% if bulk_error %}
-    <div class="alert alert-error"><p>{{ bulk_error }}</p></div>
+    <div class="alert alert-error"><p>{{ message_text(request, bulk_error) }}</p></div>
   {% endif %}
 
   {# The bulk-actions <form> itself stays empty — HTML forbids nesting a
@@ -31,9 +31,9 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   </form>
 
-  <div class="table-scroll">
+  <div class="table-scroll table-cards-wrap">
 
-  <table class="data-table">
+  <table class="data-table table-cards">
       <thead>
         <tr>
           <th><input type="checkbox" data-select-all="user_ids" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.select_all') }}"></th>
@@ -82,8 +82,10 @@
   </table>
   </div>
 
-  <div class="page-header-actions stack-gap" id="bulk-actions-bar">
-      <span class="hint">{{ t(request, "users.bulk.with_selected") }}</span>
+  <div class="bulk-bar" data-bulk-bar="user_ids" data-bulk-form="bulk-actions-form">
+    <p class="hint bulk-when-empty">{{ t(request, "users.bulk.select_hint") }}</p>
+    <div class="bulk-when-selected">
+      <span class="hint">{{ t(request, "users.bulk.with_selected") }} <strong data-bulk-count>0</strong></span>
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/deactivate" class="button button-secondary">
         {{ t(request, "users.bulk.deactivate") }}
       </button>
@@ -93,7 +95,7 @@
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/sign-out" class="button button-secondary">
         {{ t(request, "users.bulk.sign_out") }}
       </button>
-      <select name="role_id" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.role_for') }}">
+      <select name="role_id" class="inline-select" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.role_for') }}">
         {% for role in roles %}
           <option value="{{ role.id }}">{{ role.name }}</option>
         {% endfor %}
@@ -101,5 +103,6 @@
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/role" class="button">
         {{ t(request, "users.bulk.set_role") }}
       </button>
+    </div>
   </div>
 {% endblock %}

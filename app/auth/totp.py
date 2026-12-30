@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import binascii
 import hmac
+import re
 import secrets
 import time
 
@@ -79,3 +80,13 @@ def generate_recovery_codes(count: int = RECOVERY_CODE_COUNT) -> list[str]:
         raw = secrets.token_hex(5)  # 10 hex chars, 40 bits — single-use, low-volume.
         codes.append(f"{raw[:5]}-{raw[5:]}")
     return codes
+
+
+_RECOVERY_CODE = re.compile(r"[0-9a-f]{10}")
+
+
+def normalize_recovery_code(code: str) -> str | None:
+    """`code` the way it was issued (`xxxxx-xxxxx`), whatever case, spaces
+    or missing dash it was typed with; None when it can't be one."""
+    raw = re.sub(r"[\s-]", "", code).lower()
+    return f"{raw[:5]}-{raw[5:]}" if _RECOVERY_CODE.fullmatch(raw) else None

@@ -20,8 +20,8 @@
 
   <section class="panel">
     <h2>{{ t(request, "status.jobs") }}</h2>
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "status.job") }}</th>
@@ -60,8 +60,8 @@
   <section class="panel">
     <h2>{{ t(request, "status.syncs") }}</h2>
     {% if fabrics %}
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "nav.fabrics") }}</th>
@@ -96,8 +96,8 @@
       {{ t(request, "status.last_assessed", when=(last_assessed | local_time('%Y-%m-%d %H:%M') if last_assessed else t(request, "status.never"))) }}
     </p>
     {% if failed %}
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "status.release") }}</th>

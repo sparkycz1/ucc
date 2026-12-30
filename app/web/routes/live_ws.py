@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, WebSocket, status
 from redis.asyncio.client import PubSub
 
+from app.auth import password_change, second_factor
 from app.auth.sessions import SESSION_COOKIE_NAME, get_valid_session
 from app.db.models.fabric import Fabric
 from app.db.models.role import Permission
@@ -85,6 +86,9 @@ async def _authenticate(websocket: WebSocket, fabric_id: uuid.UUID) -> Fabric | 
             await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
             return None
         user = session.user
+        if password_change.is_due_for_session(session) or await second_factor.is_missing(db, user):
+            await websocket.close(code=_POLICY_VIOLATION, reason="Finish signing in first.")
+            return None
         if not user.has_permission(Permission.FABRIC_VIEW):
             await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
             return None

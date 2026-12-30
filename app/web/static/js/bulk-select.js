@@ -37,3 +37,25 @@ document.addEventListener("change", (event) => {
     if (checkbox.form === form) checkbox.checked = target.checked;
   }
 });
+
+// A bulk-action bar marked `data-bulk-bar="<checkbox name>"` gets the
+// `has-selection` class while at least one such checkbox in its form is
+// ticked (style.css shows its actions only then), and its
+// `[data-bulk-count]` element the number ticked. A bar outside its form
+// names it with `data-bulk-form="<form id>"`.
+function refreshBulkBars() {
+  for (const bar of document.querySelectorAll("[data-bulk-bar]")) {
+    const formId = bar.getAttribute("data-bulk-form");
+    const form = formId ? document.getElementById(formId) : bar.closest("form");
+    const name = bar.getAttribute("data-bulk-bar");
+    if (!form || !name) continue;
+    const ticked = [...document.querySelectorAll(`input[name="${name}"]`)].filter(
+      (checkbox) => checkbox.form === form && checkbox.checked,
+    ).length;
+    bar.classList.toggle("has-selection", ticked > 0);
+    const count = bar.querySelector("[data-bulk-count]");
+    if (count) count.textContent = String(ticked);
+  }
+}
+document.addEventListener("change", refreshBulkBars);
+document.addEventListener("DOMContentLoaded", refreshBulkBars);

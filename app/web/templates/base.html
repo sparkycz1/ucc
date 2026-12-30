@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ request.state.locale.code }}" data-theme="{{ 'light' if request.cookies.get('theme') == 'light' else 'dark' }}">
+<html lang="{{ request.state.locale.code }}" data-theme="{{ ui_theme(request) }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,56 +18,91 @@
   <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"]}'>
   {% block extra_head %}{% endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body class="app-shell"{% block body_attrs %}{% endblock %}>
   {% from "partials/_brand.html" import render as render_brand %}
   <a class="skip-link" href="#main-content">{{ t(request, "nav.skip_to_content") }}</a>
-  <header class="site-header">
+  {% set current_user = request.state.user %}
+  {% set current_path = request.url.path %}
+  {# The menu: a sidebar in sections, in the order the work goes (what can
+     be updated → what runs by itself → who may do what). On a narrow screen
+     it slides in from the left (the checkbox below, so it needs no JS under
+     the strict CSP). Each entry is (href, key, permission or none). #}
+  {% set nav_sections = [
+    ('nav.section.updates', [
+      ('/dashboard', 'nav.dashboard', none),
+      ('/fabrics', 'nav.fabrics', 'fabric.view'),
+      ('/releases', 'nav.releases', 'fabric.view'),
+      ('/assessments', 'nav.assessments', 'fabric.view'),
+    ]),
+    ('nav.section.operations', [
+      ('/scheduling', 'nav.scheduling', 'scheduling.view'),
+      ('/notifications', 'nav.notifications', 'notification.view'),
+      ('/ai', 'nav.ai', 'ai.access'),
+    ]),
+    ('nav.administration', [
+      ('/users', 'nav.users', 'user.manage'),
+      ('/roles', 'nav.roles', 'user.manage'),
+      ('/audit', 'nav.audit', 'audit.view'),
+      ('/status', 'nav.status', 'settings.view'),
+      ('/settings', 'nav.settings', 'settings.view'),
+    ]),
+  ] %}
+  <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-controls="site-sidebar"
+         aria-label="{{ t(request, 'nav.toggle_navigation') }}">
+  <aside class="sidebar" id="site-sidebar">
     <a class="brand" href="/dashboard">{{ render_brand('header') }}</a>
-    <input type="checkbox" id="nav-toggle" class="nav-toggle">
-    <label for="nav-toggle" class="nav-toggle-label" aria-label="{{ t(request, 'nav.toggle_navigation') }}">☰</label>
-    {% set current_user = request.state.user %}
-    {% set current_path = request.url.path %}
-    <nav>
-      <a href="/dashboard" {% if current_path == '/dashboard' %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.dashboard") }}</a>
-      {% if current_user.has_permission('fabric.view') %}
-        <a href="/fabrics" {% if current_path.startswith('/fabrics') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.fabrics") }}</a>
-        <a href="/releases" {% if current_path.startswith('/releases') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.releases") }}</a>
-        <a href="/assessments" {% if current_path.startswith('/assessments') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.assessments") }}</a>
-      {% endif %}
-      {% if current_user.has_permission('scheduling.view') %}
-        <a href="/scheduling" {% if current_path.startswith('/scheduling') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.scheduling") }}</a>
-      {% endif %}
-      {% if current_user.has_permission('ai.access') %}
-        <a href="/ai" {% if current_path.startswith('/ai') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.ai") }}</a>
-      {% endif %}
-      {% if current_user.has_permission('audit.view') %}
-        <a href="/audit" {% if current_path.startswith('/audit') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.audit") }}</a>
-      {% endif %}
-      {% if current_user.has_permission('user.manage') %}
-        <a href="/users" {% if current_path.startswith('/users') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.users") }}</a>
-        <a href="/roles" {% if current_path.startswith('/roles') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.roles") }}</a>
-      {% endif %}
-      {% if current_user.has_permission('notification.view') %}
-        <a href="/notifications" {% if current_path.startswith('/notifications') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.notifications") }}</a>
-      {% endif %}
-      {% if current_user.has_permission('settings.view') %}
-        <a href="/status" {% if current_path.startswith('/status') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.status") }}</a>
-        <a href="/settings" {% if current_path.startswith('/settings') %}class="active" aria-current="page"{% endif %}>{{ t(request, "nav.settings") }}</a>
-      {% endif %}
+    <nav aria-label="{{ t(request, 'nav.main') }}">
+      {% for section_key, links in nav_sections %}
+        {% set visible = [] %}
+        {% for link in links if link[2] is none or current_user.has_permission(link[2]) %}{% set _ = visible.append(link) %}{% endfor %}
+        {% if visible %}
+          <div class="nav-section">
+            <h2 class="nav-section-title">{{ t(request, section_key) }}</h2>
+            <ul>
+              {% for href, key, permission in visible %}
+                <li><a href="{{ href }}" {% if current_path == href or current_path.startswith(href ~ '/') %}class="active" aria-current="page"{% endif %}>{{ t(request, key) }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      {% endfor %}
     </nav>
+    {# Narrow phones: the account and sign-out live here, not in the bar. #}
+    <div class="sidebar-account">
+      <a href="/account">{{ current_user.display_name or current_user.username }}</a>
+      <form method="post" action="/logout" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+        <button type="submit" class="link-button">
+          {{ t(request, "impersonation.stop") if request.state.impersonator else t(request, "nav.log_out") }}
+        </button>
+      </form>
+    </div>
+  </aside>
+  <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
+
+  <div class="app-main">
+  <header class="topbar">
+    <label for="nav-toggle" class="nav-toggle-label" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></label>
+    <a class="brand brand-compact" href="/dashboard">{{ render_brand('header') }}</a>
     <div class="site-header-user">
       <a id="activity" class="activity-slot" href="{{ '/status' if current_user.has_permission('settings.view') else '/assessments' }}"
          aria-live="polite" data-done-text="{{ t(request, 'activity.done') }}"></a>
-      {% set current_theme = 'light' if request.cookies.get('theme') == 'light' else 'dark' %}
-      {% set next_theme_label = t(request, 'theme.dark' if current_theme == 'light' else 'theme.light') %}
+      {% set current_theme = ui_theme(request) %}
+      {% set next_theme = ui_theme_next[current_theme] %}
+      {% set next_theme_label = t(request, 'theme.' ~ next_theme) %}
       <form method="post" action="/theme" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
         <input type="hidden" name="next" value="{{ request.url.path }}">
-        <input type="hidden" name="theme" value="{{ 'dark' if current_theme == 'light' else 'light' }}">
+        <input type="hidden" name="theme" value="{{ next_theme }}">
         <button type="submit" class="link-button theme-toggle"
                 title="{{ t(request, 'nav.switch_theme', theme=next_theme_label) }}"
                 aria-label="{{ t(request, 'nav.switch_theme', theme=next_theme_label) }}">
-          {{ '☀️' if current_theme == 'light' else '🌙' }}
+          {# lucide: sun, moon, monitor #}
+          <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            {%- if current_theme == 'light' %}<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            {%- elif current_theme == 'dark' %}<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            {%- else %}<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8m-4-4v4"/>{% endif -%}
+          </svg>
         </button>
       </form>
       {% set impersonator = request.state.impersonator %}
@@ -88,7 +123,7 @@
     </div>
   </header>
 
-  <main class="container" id="main-content">
+  <main class="container {% block main_class %}{% endblock %}" id="main-content">
     {% block content %}{% endblock %}
   </main>
 
@@ -102,6 +137,11 @@
          title="{{ t(request, 'footer.commit', commit=(_commit[:12] if _commit else t(request, 'footer.commit_unknown'))) }}">v{{ app_version }}</a>
     </p>
   </footer>
+  </div>
+
+  {# The texts of the "Are you sure?" dialog (static/js/confirm.js). #}
+  <template id="confirm-dialog" data-confirm="{{ t(request, 'confirm_dialog.confirm') }}"
+            data-cancel="{{ t(request, 'common.cancel') }}"></template>
 
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
   <script src="{{ static_url('js/confirm.js') }}" defer></script>
@@ -114,6 +154,7 @@
   <script src="{{ static_url('js/smtp-encryption.js') }}" defer></script>
   <script src="{{ static_url('js/checklist-filter.js') }}" defer></script>
   <script src="{{ static_url('js/notification-delivery.js') }}" defer></script>
+  <script src="{{ static_url('js/table-cards.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

@@ -642,7 +642,7 @@ async def test_wide_tables_scroll_in_their_own_container(
     await _console_in(db_session_factory, fabric_id)
     for url in ("/assessments", "/releases", "/audit", f"/fabrics/{fabric_id}/inventory-panel"):
         page = (await client.get(url)).text
-        assert page.count("<table") == page.count('<div class="table-scroll">'), url
+        assert page.count("<table") == page.count('<div class="table-scroll'), url
     assert ".table-scroll" in (await client.get("/static/css/style.css")).text
 
 

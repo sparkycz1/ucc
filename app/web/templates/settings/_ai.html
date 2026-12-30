@@ -180,8 +180,8 @@
     </div>
 
     {% if ai_usage.by_model %}
-      <div class="table-scroll">
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, "settings.ai.usage_model") }}</th>
@@ -203,8 +203,8 @@
 
     {% if ai_usage.recent %}
       <h4>{{ t(request, "settings.ai.usage_recent") }}</h4>
-      <div class="table-scroll">
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, "releases.history.when") }}</th>

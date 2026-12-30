@@ -14,7 +14,7 @@
 
   {% if errors %}
     <div class="alert alert-error">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -80,8 +80,10 @@
         {{ t(request, "users.edit.restrict_fabrics_hint") }}
       </p>
 
-      <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-      <a class="button button-secondary" href="/users">{{ t(request, "common.cancel") }}</a>
+      <div class="button-row">
+        <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+        <a class="button button-secondary" href="/users">{{ t(request, "common.cancel") }}</a>
+      </div>
     </form>
   </section>
 
@@ -107,8 +109,8 @@
 
     {% set active_grants = temporary_grants | selectattr('is_active') | list %}
     {% if active_grants %}
-      <div class="table-scroll">
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr><th>{{ t(request, "users.edit.permission_col") }}</th><th>{{ t(request, "users.edit.granted_by") }}</th><th>{{ t(request, "users.edit.expires") }}</th><th></th></tr>
         </thead>
@@ -153,8 +155,8 @@
     {% if temporary_grants | rejectattr('is_active') | list %}
       <details class="stack-gap">
         <summary>{{ t(request, "users.edit.history") }}</summary>
-        <div class="table-scroll">
-        <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr><th>{{ t(request, "users.edit.permission_col") }}</th><th>{{ t(request, "users.edit.granted_by") }}</th><th>{{ t(request, "users.edit.granted") }}</th><th>{{ t(request, "users.edit.ended") }}</th></tr>
           </thead>
