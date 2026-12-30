@@ -1,4 +1,4 @@
-"""The light/dark theme toggle (POST /theme)."""
+"""The colour theme button (POST /theme): dark, light, system."""
 
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ async def test_switching_to_light_sets_the_cookie_and_reflects_in_the_page(clien
 
     dashboard = await client.get("/dashboard")
     assert 'data-theme="light"' in dashboard.text
-    # The header toggle now offers to switch back to dark.
-    assert "Switch to dark theme" in dashboard.text
+    # The button goes round: dark, light, the system's choice, dark.
+    assert "Switch to system theme" in dashboard.text
 
 
 async def test_switching_back_to_dark(client):

@@ -34,6 +34,7 @@ from app.auth.login import (
     consume_recovery_code,
     consume_totp_code,
     find_user_for_login,
+    reset_failed_attempts,
     verify_totp_step,
 )
 from app.auth.oidc import OidcNotConfiguredError, handle_callback, redirect_to_provider
@@ -53,13 +54,13 @@ from app.auth.sessions import (
     create_webauthn_challenge_ticket,
     get_valid_session,
     read_pending_totp_ticket,
-    read_webauthn_challenge_ticket,
     revoke_all_sessions_for_user,
     revoke_session,
     set_pending_totp_cookie,
     set_session_cookie,
     set_webauthn_challenge_cookie,
     stop_impersonation,
+    take_webauthn_challenge,
 )
 from app.auth.webauthn import WebAuthnError
 from app.core.app_settings import get_or_create_app_settings
@@ -175,6 +176,7 @@ async def _finish_login(
 ) -> Response:
     user.last_login_at = datetime.now(UTC)
     await db.commit()
+    await reset_failed_attempts(db, user)
     _session, raw_token = await create_session(
         db, user, ip_address=client_ip(request), user_agent=request.headers.get("user-agent")
     )
@@ -582,11 +584,10 @@ async def login_webauthn_verify(
 ) -> Response:
     next_url = _safe_next(next)
     user, is_second_factor = await _resolve_webauthn_login_user(request, db, username)
-    challenge_ticket = request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME)
-    challenge_info = (
-        read_webauthn_challenge_ticket(challenge_ticket, purpose="authenticate")
-        if challenge_ticket
-        else None
+    challenge_info = await take_webauthn_challenge(
+        request.app.state.redis,
+        request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME),
+        purpose="authenticate",
     )
     if user is None or challenge_info is None or challenge_info[0] != user.id:
         response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -983,6 +984,9 @@ async def change_own_password(
         user.password_hash, current_password
     ):
         errors.append("Current password is incorrect.")
+    elif user.must_change_password and new_password == current_password:
+        # Whoever set it still knows it.
+        errors.append("Choose a different password — whoever set this one still knows it.")
     elif new_password != confirm_password:
         errors.append("New password and confirmation don't match.")
     elif len(new_password) < MIN_PASSWORD_LENGTH:
@@ -1032,7 +1036,7 @@ async def totp_enroll_form(request: Request, user: User = Depends(get_current_us
             "secret": secret,
             "qr_svg": totp_module.qr_code_svg(uri),
             "error": None,
-            # See app.auth.middleware's `_totp_enrollment_required` — this
+            # See `app.auth.second_factor` — this
             # page is where that block sends someone, and worth explaining
             # why they landed here rather than wherever they meant to go.
             "required_by_role": user.role.require_totp,
@@ -1213,11 +1217,10 @@ async def webauthn_register_verify(
 ) -> Response:
     user = await db.get(User, current_user.id)
     assert user is not None
-    challenge_ticket = request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME)
-    challenge_info = (
-        read_webauthn_challenge_ticket(challenge_ticket, purpose="register")
-        if challenge_ticket
-        else None
+    challenge_info = await take_webauthn_challenge(
+        request.app.state.redis,
+        request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME),
+        purpose="register",
     )
     if challenge_info is None or challenge_info[0] != user.id:
         return await _render_account(

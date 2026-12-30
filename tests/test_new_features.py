@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from tests.conftest import create_fabric_via_web
 

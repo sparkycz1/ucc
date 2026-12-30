@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from app.auth.sessions import SESSION_COOKIE_NAME
 from app.db.models.role import Permission

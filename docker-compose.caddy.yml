@@ -21,6 +21,10 @@ services:
     # the base compose file — a floating `caddy:2` tag would silently pick
     # up a new minor/patch release on every rebuild. Bump deliberately.
     image: caddy:2.11.9
+    mem_limit: ${CADDY_MEM_LIMIT:-128m}
+    cpus: ${CADDY_CPUS:-0.5}
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     env_file:
       - .env

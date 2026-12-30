@@ -1,63 +1,87 @@
 {% extends "base.html" %}
 {% block body_attrs %} data-refresh-on-idle{% endblock %}
 
+{% from "partials/_release.html" import risk_badge with context %}
+
 {% block title %}{{ t(request, "dashboard.title") }} — ucc{% endblock %}
 
 {% block content %}
   <h1>{{ t(request, "dashboard.title") }}</h1>
 
   {% if inventory_stats %}
-  <section class="panel">
-    <h2>{{ t(request, "nav.fabrics") }}</h2>
-    <div class="stat-grid">
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.fabrics }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.fabrics") }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.consoles }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.consoles") }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.consoles_with_update }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.consoles_with_update") }}</span>
-      </div>
-      {% if inventory_stats.consoles_with_auto_update %}
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.consoles_with_auto_update }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.consoles_with_auto_update") }}</span>
-      </div>
-      {% endif %}
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.devices }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.devices") }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.devices_with_update }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.devices_with_update") }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.devices_offline }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.devices_offline") }}</span>
-      </div>
-      {% if inventory_stats.fabrics_failing %}
-      <div class="stat-card">
-        <span class="stat-value">{{ inventory_stats.fabrics_failing }}</span>
-        <span class="stat-label">{{ t(request, "dashboard.stats.fabrics_failing") }}</span>
-      </div>
-      {% endif %}
-    </div>
-    <p class="hint"><a href="/fabrics">{{ t(request, "dashboard.all_fabrics") }}</a></p>
+  {% macro release_list(rows) %}
+    <ul class="release-list">
+      {% for row in rows[:6] %}
+        <li>
+          <div class="release-line">
+            <strong>{{ row.name }}</strong>
+            <a href="/releases/{{ row.release.id }}">{{ row.release.version }}</a>
+            {{ risk_badge(row.level) }}
+            <span class="hint">{{ t(request, "releases.waiting_count", count=row.count) }}</span>
+          </div>
+          {% if row.release.short_reason %}<p class="hint">{{ row.release.short_reason }}</p>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% if rows | length > 6 %}<p class="hint"><a href="/assessments">{{ t(request, "releases.and_more", count=(rows | length) - 6) }}</a></p>{% endif %}
+  {% endmacro %}
+
+  <section class="panel" aria-labelledby="updates-heading">
+    <h2 id="updates-heading">{{ t(request, "dashboard.updates.heading") }}</h2>
+    {% if updates.total %}
+      <dl class="verdicts">
+        <div><dt>{{ t(request, "dashboard.updates.go") }}</dt><dd class="verdict-go">{{ updates.go }}</dd></div>
+        <div><dt>{{ t(request, "dashboard.updates.stop") }}</dt><dd class="verdict-stop">{{ updates.stop }}</dd></div>
+        <div><dt>{{ t(request, "dashboard.updates.pending") }}</dt><dd class="verdict-pending">{{ updates.pending }}</dd></div>
+      </dl>
+      {# An SVG, because the strict CSP allows no inline widths in HTML. #}
+      <svg class="verdict-bar" viewBox="0 0 {{ updates.total }} 1" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="verdict-go" width="{{ updates.go }}" height="1"/>
+        <rect class="verdict-stop" x="{{ updates.go }}" width="{{ updates.stop }}" height="1"/>
+        <rect class="verdict-pending" x="{{ updates.go + updates.stop }}" width="{{ updates.pending }}" height="1"/>
+      </svg>
+    {% else %}
+      <p class="hint">{{ t(request, "dashboard.updates.none") }}</p>
+    {% endif %}
   </section>
+
+  {% if updates.auto_update_risks %}
+    <div class="alert alert-error"><p>{{ t(request, "dashboard.updates.auto_update_risks", count=updates.auto_update_risks) }} <a href="/fabrics">{{ t(request, "dashboard.all_fabrics") }}</a></p></div>
   {% endif %}
+
+  {% if updates.held or updates.ready %}
+  <div class="panel-pair">
+    {% if updates.held %}
+    <section class="panel">
+      <h2>{{ t(request, "dashboard.updates.held") }}</h2>
+      {{ release_list(updates.held) }}
+    </section>
+    {% endif %}
+    {% if updates.ready %}
+    <section class="panel">
+      <h2>{{ t(request, "dashboard.updates.ready") }}</h2>
+      {{ release_list(updates.ready) }}
+    </section>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <dl class="fact-line">
+    {% for name in ('fabrics', 'consoles', 'devices', 'devices_offline', 'fabrics_failing') if inventory_stats[name] or name in ('fabrics', 'consoles', 'devices') %}
+      <div><dt>{{ t(request, "dashboard.stats." ~ name) }}</dt><dd{% if name in ('devices_offline', 'fabrics_failing') %} class="verdict-stop"{% endif %}>{{ inventory_stats[name] }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% endif %}
+
+  {% if upcoming_tasks is defined or recent_audit_entries is defined %}<div class="panel-pair">{% endif %}
 
   {% if upcoming_tasks is defined %}
   <section class="panel">
     <h2>{{ t(request, "nav.scheduling") }}</h2>
     <p class="hint">{{ t(request, "dashboard.scheduling.enabled_count", count=enabled_task_count) }}</p>
     {% if upcoming_tasks %}
-      <div class="table-scroll">
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead><tr><th>{{ t(request, "dashboard.scheduling.task") }}</th><th>{{ t(request, "dashboard.scheduling.next_run") }}</th></tr></thead>
         <tbody>
           {% for task in upcoming_tasks %}
@@ -83,8 +107,8 @@
       <p class="hint">{{ t(request, "dashboard.activity.denied_count", count=recent_denied_count) }}</p>
     {% endif %}
     {% if recent_audit_entries %}
-      <div class="table-scroll">
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead><tr><th>{{ t(request, "dashboard.activity.when") }}</th><th>{{ t(request, "dashboard.activity.who") }}</th><th>{{ t(request, "dashboard.activity.action") }}</th><th>{{ t(request, "dashboard.activity.outcome") }}</th></tr></thead>
         <tbody>
           {% for entry in recent_audit_entries %}
@@ -108,6 +132,8 @@
     <p class="hint"><a href="/audit">{{ t(request, "dashboard.activity.full_log") }}</a></p>
   </section>
   {% endif %}
+
+  {% if upcoming_tasks is defined or recent_audit_entries is defined %}</div>{% endif %}
 
   {% if not inventory_stats and upcoming_tasks is not defined and recent_audit_entries is not defined %}
   <section class="panel">

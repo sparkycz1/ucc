@@ -25,5 +25,7 @@ def configure_logging(level: str = "INFO") -> None:
     root.addHandler(handler)
 
     # Quiet down very chatty libraries so our own messages don't get lost.
-    logging.getLogger("httpx").setLevel(max(logging.WARNING, root.level))
+    # At INFO httpx2 logs every request's full URL, and a webhook's or a
+    # download's URL carries its secret.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)

@@ -24,8 +24,8 @@
   {% endif %}
 
   {% if rules %}
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "notifications.table.name") }}</th>
@@ -49,7 +49,7 @@
               {% if rule.delivery_channel == "webhook" %}
                 <span class="badge badge-tag">{{ t(request, "notifications.rule.send_via_webhook") }}</span>
               {% else %}
-                {{ rule.users | length }} {{ t(request, "notifications.users_word") }}, {{ rule.roles | length }} {{ t(request, "notifications.roles_word") }}
+                {{ t(request, "notifications.users_count", count=(rule.users | length)) }}, {{ t(request, "notifications.roles_count", count=(rule.roles | length)) }}
               {% endif %}
             </td>
             <td>

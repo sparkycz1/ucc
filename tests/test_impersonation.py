@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from app.auth.sessions import IMPERSONATION_RETURN_COOKIE_NAME, SESSION_COOKIE_NAME, create_session
 from app.db.models.role import Permission, Role, RolePermission
@@ -82,7 +82,7 @@ async def test_cannot_impersonate_self(client):
     # The `client` fixture's own id isn't directly exposed — resolve it via
     # the users list page, which links to /users/{id}/edit for every account.
     users_page = await client.get("/users")
-    row = next(r for r in users_page.text.split("<tr>") if f">{ADMIN_USERNAME}<" in r)
+    row = next(r for r in users_page.text.split("<tr") if "/edit" in r and ADMIN_USERNAME in r)
     match = re.search(r"/users/([0-9a-f-]{36})/edit", row)
     assert match is not None, row
     self_id = match.group(1)
@@ -196,7 +196,7 @@ async def test_impersonate_button_posts_to_its_own_url_not_the_page_url(
     )
 
     users_page = await client.get("/users")
-    row = next(r for r in users_page.text.split("<tr>") if f">{target.username}<" in r)
+    row = next(r for r in users_page.text.split("<tr") if f">{target.username}<" in r)
     match = re.search(r'action="(/users/[0-9a-f-]{36}/impersonate)"', row)
     assert match is not None, row
     assert match.group(1) == f"/users/{target.id}/impersonate"

@@ -1,82 +1,88 @@
-:root {
-  --color-bg: #0e1015;
-  --color-surface: #171a21;
-  --color-surface-raised: #1d212a;
-  --color-border: #2a2f3a;
-  --color-border-strong: #3a4150;
-  --color-text: #e8eaed;
-  --color-muted: #99a1b0;
-  --color-accent: #5b8fff;
-  --color-accent-hover: #77a2ff;
-  --color-accent-contrast: #0b1020;
-  --color-danger: #f0685f;
-  --color-danger-hover: #f37f77;
-  --color-warn: #e0ab4a;
-  --color-ok: #46bf8a;
-
-  --radius-sm: 5px;
-  --radius: 8px;
-  --radius-lg: 12px;
-
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-7: 3rem;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.28);
-
-  --transition-fast: 120ms ease;
-
-  color-scheme: dark;
+/* Two cascade layers, declared up front so their order never depends on
+   where a rule sits in this file:
+   - base: the colour tokens and the plain element defaults (body, headings,
+     paragraphs);
+   - components: everything else, in its original order.
+   A rule in a later layer wins over an earlier layer's rule whatever their
+   specificity, so a component never has to out-specify an element
+   default. Vendored stylesheets (xterm.js, Swagger UI) stay unlayered and
+   so win over both, which is what they expect. Rules inside a layer still
+   cascade by specificity and order as before. */
+@layer base, components;
+@layer base {
+  :root {
+    /* Each colour is `light-dark(<light>, <dark>)`: which one applies
+       follows `color-scheme` below, set from the theme that base.html puts in
+       `data-theme` on <html> (app/services/ui_theme.py): dark (the default,
+       also with no attribute), light, or system (whatever the operating
+       system prefers). New CSS reads colours only through these variables,
+       except a handful of deliberately theme-independent ones (white text on
+       an accent-coloured button/badge, the TOTP QR code's white background,
+       the terminal's black background). */
+    color-scheme: dark;
+    --color-bg: light-dark(#f4f5f8, #0e1015);
+    --color-surface: light-dark(#ffffff, #171a21);
+    --color-surface-raised: light-dark(#ecedf2, #1d212a);
+    --color-border: light-dark(#dde0e7, #2a2f3a);
+    --color-border-strong: light-dark(#c3c8d4, #3a4150);
+    --color-text: light-dark(#1b1e26, #e8eaed);
+    --color-muted: light-dark(#5b6472, #99a1b0);
+    --color-accent: light-dark(#0b6e88, #45bfdd);
+    --color-accent-hover: light-dark(#08566b, #74d3ea);
+    --color-accent-contrast: light-dark(#ffffff, #06222b);
+    --color-danger: light-dark(#b52f27, #f47a72);
+    --color-warn: light-dark(#86540c, #e0ab4a);
+    --color-ok: light-dark(#17704a, #46bf8a);
+    /* What a button is filled with: dark enough for its white text (at
+       least 4.5:1), which the colours above are not in the dark theme. */
+    --color-accent-fill: light-dark(#0b6e88, #0e7a96);
+    --color-accent-fill-hover: light-dark(#08566b, #0b6a83);
+    --color-danger-fill: light-dark(#c8382f, #c9423a);
+    --color-danger-fill-hover: light-dark(#a92e26, #b0382f);
+    /* The only text sizes. Anything smaller than --text-xs is unreadable on
+       a phone; a figure on a tile is --text-2xl. */
+    --text-xs: 0.78rem;
+    --text-sm: 0.86rem;
+    --text-md: 0.93rem;
+    --text-base: 1rem;
+    --text-lg: 1.15rem;
+    --text-xl: 1.4rem;
+    --text-2xl: 1.65rem;
+    --radius-sm: 6px;
+    --radius: 8px;
+    --radius-lg: 12px;
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-7: 3rem;
+    --shadow-sm: 0 1px 2px light-dark(rgba(20, 24, 33, 0.1), rgba(0, 0, 0, 0.24));
+    --shadow-md: 0 4px 16px light-dark(rgba(20, 24, 33, 0.12), rgba(0, 0, 0, 0.28));
+    --transition-fast: 120ms ease;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="system"] { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  /* `scrollbar-gutter`: a short page and a long one keep the same width, so
+     moving between them in the menu does not shift everything sideways. */
+  html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.55;
+    font-size: 15px;
+  }
+  h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; color: var(--color-text); }
+  h1 { font-size: var(--text-2xl); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-lg); margin: 0 0 var(--space-3); }
+  h3 { font-size: var(--text-base); margin: 0 0 var(--space-2); }
+  p { margin: 0 0 var(--space-3); }
 }
-
-/* Light theme — opt-in via the header toggle (app/web/routes/theme.py sets
-   a `theme` cookie, base.html reflects it as `data-theme` on <html>). Dark
-   (the :root block above) stays the default for a first-time visit with
-   no cookie yet. Only color tokens need overriding — every rule in this
-   file reads colors through a `--color-*` variable, except a handful of
-   deliberately theme-independent ones (white text on an accent-colored
-   button/badge, the TOTP QR code's white background, the terminal's black
-   background) which are unaffected by design. */
-:root[data-theme="light"] {
-  --color-bg: #f4f5f8;
-  --color-surface: #ffffff;
-  --color-surface-raised: #ecedf2;
-  --color-border: #dde0e7;
-  --color-border-strong: #c3c8d4;
-  --color-text: #1b1e26;
-  --color-muted: #5b6472;
-  --color-accent: #3763d6;
-  --color-accent-hover: #2c52b8;
-  --color-accent-contrast: #ffffff;
-  --color-danger: #c8382f;
-  --color-danger-hover: #a92e26;
-  --color-warn: #9a6412;
-  --color-ok: #1f8a5c;
-
-  --shadow-sm: 0 1px 2px rgba(20, 24, 33, 0.1);
-  --shadow-md: 0 4px 16px rgba(20, 24, 33, 0.12);
-
-  color-scheme: light;
-}
-
-* { box-sizing: border-box; }
-
-html { -webkit-text-size-adjust: 100%; }
-
-body {
-  margin: 0;
-  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background: var(--color-bg);
-  color: var(--color-text);
-  line-height: 1.55;
-  font-size: 15px;
-}
-
+@layer components {
 /* Consistent focus ring everywhere, keyboard-only (no ring on mouse click) —
    matters more here than most apps: this is destructive-actions-heavy admin
    tooling, often driven by keyboard. */
@@ -86,24 +92,15 @@ body {
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
-
 a { color: var(--color-accent); }
 a:hover { color: var(--color-accent-hover); }
-
-h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; color: var(--color-text); }
-h1 { font-size: 1.6rem; margin: 0 0 var(--space-2); }
-h2 { font-size: 1.15rem; margin: 0 0 var(--space-3); }
-h3 { font-size: 1rem; margin: 0 0 var(--space-2); }
-
-p { margin: 0 0 var(--space-3); }
-
 /* Skip-to-content: invisible until focused, for keyboard/screen-reader users
    to bypass the nav — first focusable element on every page. */
 .skip-link {
   position: absolute;
   top: -3rem;
   left: var(--space-3);
-  background: var(--color-accent);
+  background: var(--color-accent-fill);
   color: #fff;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
@@ -112,51 +109,110 @@ p { margin: 0 0 var(--space-3); }
   transition: top var(--transition-fast);
 }
 .skip-link:focus { top: var(--space-3); }
-
-/* --- Header / nav --- */
-
-.site-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-  flex-wrap: wrap;
+/* --- App shell: sidebar menu + top bar (base.html) --- */
+.app-shell {
+  --sidebar-width: 15rem;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  /* The sidebar's colour runs the page's full height, past the sticky
+     (viewport-tall) sidebar itself. */
+  background: linear-gradient(
+  to right,
+  var(--color-surface) calc(var(--sidebar-width) - 1px),
+  var(--color-border) calc(var(--sidebar-width) - 1px) var(--sidebar-width),
+  var(--color-bg) var(--sidebar-width)
+  );
 }
-
-.site-header .brand {
+.app-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-main > .container { flex: 1 0 auto; width: 100%; }
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-3) var(--space-6);
+}
+.sidebar .brand, .topbar .brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-weight: 700;
-  font-size: 1.05rem;
+  font-weight: 600;
+  font-size: var(--text-base);
   color: var(--color-text);
   text-decoration: none;
   white-space: nowrap;
 }
-
+.sidebar .brand { padding: var(--space-1) var(--space-2) var(--space-4); }
+/* The top bar shows the logo only while the sidebar is folded away. */
+.topbar .brand-compact { display: none; }
+.nav-section + .nav-section { margin-top: var(--space-4); }
+.nav-section-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-muted);
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-2);
+}
+.nav-section ul { list-style: none; margin: 0; padding: 0; }
+.nav-section a {
+  display: block;
+  color: var(--color-muted);
+  text-decoration: none;
+  padding: 0.4rem var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+.nav-section a:hover { color: var(--color-text); background: var(--color-surface-raised); }
+.nav-section a.active {
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  min-height: 3.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
 /* --- Brand (header logo, and the same markup reused on the standalone
    login/TOTP pages via partials/_brand.html) --- */
 .brand-icon {
   flex-shrink: 0;
-  /* The tile is a fixed white-on-blue drawing (see _brand.html) that
-     reads the same in both themes, so it needs no theme color itself. */
+  /* The equalizer-slider glyph is drawn with `currentColor` (see
+     _brand.html) specifically so it follows the theme text color — the
+     ring itself is a fixed brand red, correct in both themes without
+     help. */
+  color: var(--color-text);
 }
 .brand-icon-header { width: 1.6rem; height: 1.6rem; }
 .brand-icon-auth { width: 2.4rem; height: 2.4rem; }
-.brand-word-accent { color: var(--color-accent); }
-.brand-word-rest { color: var(--color-text); }
+.brand-word-deb { color: #c8102e; }
+.brand-word-control { color: var(--color-text); }
 .brand-logo-custom {
   display: block;
   object-fit: contain;
 }
 .brand-logo-header { max-height: 1.8rem; max-width: 10rem; }
 .brand-logo-auth { max-height: 3rem; max-width: 16rem; }
-
-/* Checkbox-driven mobile nav toggle — no JS needed, works with the CSP here.
-   Visually hidden rather than display:none, so it stays keyboard-focusable
-   (Tab + Space toggles it) instead of dropping out of the a11y tree. */
+/* Checkbox-driven narrow-screen menu — no JS needed, works with the CSP
+   here. Visually hidden rather than display:none, so it stays
+   keyboard-focusable (Tab + Space opens the menu). */
 .nav-toggle {
   position: absolute;
   width: 1px;
@@ -165,55 +221,58 @@ p { margin: 0 0 var(--space-3); }
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.nav-toggle:focus-visible ~ .nav-toggle-label {
+.nav-toggle:focus-visible ~ .app-main .nav-toggle-label {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 .nav-toggle-label {
   display: none;
-  margin-left: auto;
   cursor: pointer;
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--color-text);
+  font-size: var(--text-lg);
+  line-height: 1;
 }
 .nav-toggle-label:hover { background: var(--color-surface-raised); }
-
-.site-header nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+.nav-backdrop { display: none; }
+@media (max-width: 1000px) {
+  .app-shell { grid-template-columns: minmax(0, 1fr); background: var(--color-bg); }
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(17rem, 85vw);
+    z-index: 60;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 160ms;
+    box-shadow: var(--shadow-md);
+  }
+  .nav-toggle:checked ~ .sidebar { transform: none; visibility: visible; }
+  .nav-toggle:checked ~ .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .nav-toggle-label { display: inline-flex; }
+  .topbar .brand-compact { display: flex; }
+  .topbar { padding: var(--space-2) var(--space-4); gap: var(--space-3); }
 }
-
-.site-header nav a {
-  color: var(--color-muted);
-  text-decoration: none;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  font-size: 0.92rem;
-  transition: color var(--transition-fast), background var(--transition-fast);
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
 }
-
-.site-header nav a:hover { color: var(--color-text); background: var(--color-surface-raised); }
-
-.site-header nav a.active {
-  color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  font-weight: 600;
-}
-
 .site-header-user {
   display: flex;
   align-items: center;
   gap: var(--space-4);
   margin-left: auto;
   color: var(--color-muted);
-  font-size: 0.92rem;
+  font-size: var(--text-md);
+  & a { color: var(--color-muted); text-decoration: none; }
+  & a:hover { color: var(--color-text); }
 }
-
-.site-header-user a { color: var(--color-muted); text-decoration: none; }
-.site-header-user a:hover { color: var(--color-text); }
-
 /* "Signed in as {target} ({acting as admin})" while impersonating — see
    app.web.routes.impersonation. Deliberately loud (the warning color, a
    filled badge) since this is the one state where an admin's own account
@@ -229,7 +288,6 @@ p { margin: 0 0 var(--space-3); }
   font-weight: 600;
   margin-left: var(--space-1);
 }
-
 .link-button {
   background: none;
   border: none;
@@ -240,62 +298,42 @@ p { margin: 0 0 var(--space-3); }
   cursor: pointer;
   font: inherit;
 }
-
 .link-button:hover { color: var(--color-text); }
-
 .theme-toggle {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   line-height: 1;
   padding: var(--space-1);
   border-radius: var(--radius-sm);
 }
 .theme-toggle:hover { background: var(--color-surface-raised); }
-
-/* Twelve top-level pages don't fit one row next to the user menu below
-   ~1180px (4:3, 8:9, 8:10, a split-screen 16:9), and wrapped onto three
-   rows they ate a fifth of the screen — so the menu folds into the ☰
-   toggle there, not only on phones. */
-@media (max-width: 1180px) {
-  .site-header { padding: var(--space-3) var(--space-4); gap: var(--space-3); }
-  .nav-toggle-label { display: inline-flex; }
-  .site-header nav {
-    order: 3;
-    flex-basis: 100%;
-    flex-direction: column;
-    gap: 0;
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height var(--transition-fast);
+.sidebar-account { display: none; }
+@media (max-width: 640px) {
+  .sidebar-account {
+    display: block;
+    border-top: 1px solid var(--color-border);
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
   }
-  .nav-toggle:checked ~ nav { max-height: 24rem; }
-  .site-header nav a { padding: var(--space-3); border-radius: var(--radius-sm); }
-  .site-header-user { order: 2; margin-left: 0; }
+  .sidebar-account a, .sidebar-account .link-button { display: block; padding: 0.4rem var(--space-2); }
+  /* Account and sign-out move into the menu's reach: only the search,
+     the theme and the menu button stay in the bar. */
+  .site-header-user .impersonation-tag, .site-header-user form[action="/logout"] { display: none; }
+  .topbar { gap: var(--space-3); padding-inline: var(--space-3); }
 }
-
 /* Phone-width tightening — everything above already reflows (flex-wrap,
    auto-fill grids, overflow-x tables, a viewport-sized modal), this just
    trims spacing/type scale so content isn't fighting the header's own
    collapse breakpoint for room on the smallest common screens (~360-480px
    wide phones in portrait). */
 @media (max-width: 480px) {
+  /* Room for the search box: the logo alone says where you are. */
+  .topbar .brand-word { display: none; }
   .container { padding: var(--space-4) var(--space-3); }
   .auth-page { padding: var(--space-4) var(--space-3); }
-  h1 { font-size: 1.35rem; }
+  h1 { font-size: var(--text-xl); }
   .panel { padding: var(--space-4); }
   .data-table th, .data-table td { padding: 0.5rem 0.6rem; }
-
-  /* A `dt`/`dd` pair sitting side by side gets cramped once the label
-     itself (e.g. "Reachability check interval") is a meaningful fraction
-     of a ~340px content width — stacking each pair reads far better than
-     wrapping mid-value. */
-  .detail-list {
-    grid-template-columns: 1fr;
-    gap: var(--space-1) 0;
-  }
-  .detail-list dt { margin-top: var(--space-2); }
-  .detail-list dt:first-child { margin-top: 0; }
 }
-
 /* Standalone pages (login, TOTP challenge) that don't extend base.html —
    no header/nav to go with, just a centered card. */
 .auth-body {
@@ -305,26 +343,25 @@ p { margin: 0 0 var(--space-3); }
   justify-content: center;
   background: radial-gradient(ellipse at top, var(--color-surface) 0%, var(--color-bg) 60%);
 }
-
-.auth-page { width: 100%; max-width: 420px; padding: var(--space-5); }
-
-.auth-page .brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  text-align: center;
-  color: var(--color-text);
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 1.4rem;
-  margin-bottom: var(--space-5);
+.auth-page {
+  width: 100%;
+  max-width: 420px;
+  padding: var(--space-5);
+  & .brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    text-align: center;
+    color: var(--color-text);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: var(--text-xl);
+    margin-bottom: var(--space-5);
+  }
+  & .panel { box-shadow: var(--shadow-md); }
+  & .form { max-width: none; }
 }
-
-.auth-page .panel { box-shadow: var(--shadow-md); }
-
-.auth-page .form { max-width: none; }
-
 .recovery-codes {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -336,14 +373,12 @@ p { margin: 0 0 var(--space-3); }
   padding: var(--space-4);
   margin: var(--space-4) 0;
 }
-
 @media (max-width: 420px) {
   /* Two columns of an 8+ char monospace code plus its gap doesn't fit a
      phone-width auth card without wrapping mid-code — one column reads
      cleanly at any width instead. */
   .recovery-codes { grid-template-columns: 1fr; }
 }
-
 .totp-qr {
   background: #fff;
   padding: var(--space-4);
@@ -351,25 +386,21 @@ p { margin: 0 0 var(--space-3); }
   width: fit-content;
   margin: var(--space-4) 0;
 }
-
 .totp-qr svg { display: block; width: 200px; height: 200px; }
-
 .permission-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--space-2) var(--space-4);
   margin: var(--space-3) 0 var(--space-4);
 }
-
 .permission-grid label {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   margin-top: 0;
   color: var(--color-text);
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
-
 /* A search box above a long permission-grid checklist (see
    checklist-filter.js) — users/roles/machines/machine-groups on the
    Notifications rule form, any of which can run into the hundreds. */
@@ -380,99 +411,38 @@ p { margin: 0 0 var(--space-3); }
   margin: var(--space-2) 0 var(--space-4);
   max-height: 260px;
   overflow-y: auto;
+  & input[type="search"] {
+    position: sticky;
+    top: calc(var(--space-3) * -1);
+    margin: calc(var(--space-3) * -1) calc(var(--space-3) * -1) var(--space-3);
+    width: calc(100% + var(--space-3) * 2);
+    border-radius: var(--radius) var(--radius) 0 0;
+    border: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+  & .permission-grid { margin: 0; }
+  & [data-checklist-empty] { margin: 0; }
 }
-.checklist-filter-group input[type="search"] {
-  position: sticky;
-  top: calc(var(--space-3) * -1);
-  margin: calc(var(--space-3) * -1) calc(var(--space-3) * -1) var(--space-3);
-  width: calc(100% + var(--space-3) * 2);
-  border-radius: var(--radius) var(--radius) 0 0;
-  border: none;
-  border-bottom: 1px solid var(--color-border);
-}
-.checklist-filter-group .permission-grid { margin: 0; }
-.checklist-filter-group [data-checklist-empty] { margin: 0; }
-
-/* Notifications rule form's condition rows (app/web/templates/notifications/
-   rule_form.html, app/web/static/js/notification-conditions.js) — each row
-   is a labeled mini-form rather than a table row, so it stays legible when
-   it wraps onto multiple lines on a narrow viewport instead of needing a
-   horizontally-scrolling table for its five columns. */
-.condition-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: var(--space-2) 0 var(--space-3);
-}
-
-.condition-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-}
-
-.condition-row .condition-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  flex: 1 1 150px;
-  min-width: 120px;
-}
-.condition-row .condition-field-value,
-.condition-row .condition-field-mount { flex-basis: 110px; }
-.condition-row .condition-field-sustained { flex-basis: 140px; }
-
-.condition-row .condition-field label {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--color-muted);
-  font-weight: 500;
-}
-.condition-row input, .condition-row select { width: 100%; }
-
-.condition-remove {
-  flex: 0 0 auto;
-  width: 2.2rem;
-  height: 2.2rem;
-  line-height: 1;
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-muted);
-  cursor: pointer;
-  font-size: 1.1rem;
-}
-.condition-remove:hover { color: var(--color-danger); border-color: var(--color-danger); }
-
-/* Fluid up to a wide desktop: data pages (tables of consoles, devices,
-   releases) use the room on 16:10 … 32:9 screens, a narrow 8:9 / 4:3
-   window keeps its gutter. Running text stays at a readable measure
-   (`.container > p` below), forms at their own `.form` width. */
 .container {
-  width: 100%;
-  min-width: 0; /* a flex item: never wider than the viewport */
-  max-width: 1680px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: var(--space-6) clamp(var(--space-4), 3vw, var(--space-6));
+  padding: var(--space-6) var(--space-5);
+  /* The page's content column is a size container named `main`: a panel,
+     grid or table lays itself out by the room it really has (the sidebar
+     takes some of the window), not by the window's width. The queries
+     below that use it keep the old window breakpoints on a phone or a
+     tablet: 37rem of content is a 640px window minus this padding. */
+  container: main / inline-size;
 }
-.container > p, .container > .hint, .panel > p, .panel > .hint { max-width: 110ch; }
-
 .site-footer {
   text-align: center;
   color: var(--color-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   padding: var(--space-6) var(--space-4);
 }
 .site-footer p { margin: 0.2em 0; }
 .site-footer-meta a { color: var(--color-muted); }
 .site-footer-meta a:hover { color: var(--color-text); }
-
-.page-header > :first-child { margin-right: auto; }
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -481,16 +451,18 @@ p { margin: 0 0 var(--space-3); }
   flex-wrap: wrap;
   margin-bottom: var(--space-5);
 }
+.page-header h1 { margin: 0 auto 0 0; }
 
-.page-header h1 { margin: 0; }
-
+/* A page whose title has no buttons next to it keeps the same distance. */
+main > h1:first-child { margin-bottom: var(--space-5); }
+/* A line under a form belongs to what follows, not to its button. */
+.panel > .form + .hint { margin-top: var(--space-4); }
 .page-header-actions {
   display: flex;
   gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
 }
-
 /* --- Detail sub-navigation (machine / group tabs) ---
    Same idea as the site header's own nav (a plain row of links, current one
    highlighted) — used to split a machine's or group's page into Overview /
@@ -501,117 +473,104 @@ p { margin: 0 0 var(--space-3); }
   flex-wrap: wrap;
   border-bottom: 1px solid var(--color-border);
   margin-bottom: var(--space-5);
+  & a {
+    display: inline-block;
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-muted);
+    text-decoration: none;
+    font-size: var(--text-md);
+    font-weight: 500;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color var(--transition-fast), border-color var(--transition-fast);
+  }
+  & a:hover { color: var(--color-text); }
+  & a.active {
+    color: var(--color-accent);
+    border-bottom-color: var(--color-accent);
+  }
 }
-
-.tab-nav a {
-  display: inline-block;
-  padding: var(--space-2) var(--space-4);
-  color: var(--color-muted);
-  text-decoration: none;
-  font-size: 0.92rem;
-  font-weight: 500;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
+/* A narrow content column (a phone): one horizontally scrollable row
+   instead of wrapping onto three lines and pushing the tab's content below
+   the fold. */
+@container main (width < 37rem) {
+  .tab-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-nav::-webkit-scrollbar { display: none; }
+  .tab-nav a { flex: none; white-space: nowrap; padding: var(--space-2) var(--space-3); }
 }
-
-.tab-nav a:hover { color: var(--color-text); }
-
-.tab-nav a.active {
-  color: var(--color-accent);
-  border-bottom-color: var(--color-accent);
-}
-
 /* --- Buttons --- */
-
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   padding: 0.5rem 1rem;
-  background: var(--color-accent);
+  background: var(--color-accent-fill);
   color: #fff;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   text-decoration: none;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
+  line-height: 1.4; /* a link and a <button> come out the same height */
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast),
-    transform var(--transition-fast), box-shadow var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  &:hover { background: var(--color-accent-fill-hover); }
 }
-
-.button:hover { background: var(--color-accent-hover); box-shadow: var(--shadow-sm); }
-.button:active { transform: translateY(1px); box-shadow: none; }
-
 .button-secondary {
   background: transparent;
   color: var(--color-text);
   border: 1px solid var(--color-border-strong);
 }
 .button-secondary:hover { background: var(--color-surface-raised); border-color: var(--color-muted); }
-
-.button-small { padding: 0.25rem 0.6rem; font-size: 0.82rem; }
-/* Read by screen readers, not shown — e.g. an otherwise empty table header. */
-.visually-hidden {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
-}
-
-.button-danger { background: var(--color-danger); }
-.button-danger:hover { background: var(--color-danger-hover); }
-
-.button:disabled,
-.button-disabled {
+.button-danger { background: var(--color-danger-fill); }
+.button-danger:hover { background: var(--color-danger-fill-hover); }
+.button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
   transform: none;
 }
-
 .inline-form { display: inline; }
-
 .stack-gap { display: block; margin-top: var(--space-4); }
-
 /* --- Search --- */
-
 .search-form {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-5);
   align-items: center;
+  & input[type="search"], & input[type="text"], & select {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    padding: 0.5rem 0.65rem;
+    font-family: inherit;
+    font-size: var(--text-md);
+    transition: border-color var(--transition-fast);
+  }
+  & input[type="search"], & input[type="text"] {
+    flex: 1 1 220px;
+    max-width: 420px;
+  }
+  & select[multiple] {
+    min-width: 10rem;
+    vertical-align: top;
+  }
+  & input:focus-visible, & select:focus-visible { border-color: var(--color-accent); }
+  /* One height for everything on the line. */
+  & > .button, & > input:not([type="checkbox"]), & > select:not([multiple]) {
+    box-sizing: border-box;
+    height: 2.5rem;
+  }
 }
-
-.search-form input[type="search"],
-.search-form input[type="text"],
-.search-form select {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text);
-  padding: 0.5rem 0.65rem;
-  font-family: inherit;
-  font-size: 0.95rem;
-  transition: border-color var(--transition-fast);
-}
-
-.search-form input[type="search"],
-.search-form input[type="text"] {
-  flex: 1 1 220px;
-  max-width: 420px;
-}
-
-.search-form select[multiple] {
-  min-width: 10rem;
-  vertical-align: top;
-}
-
-.search-form input:focus-visible,
-.search-form select:focus-visible { border-color: var(--color-accent); }
-
 .empty-state {
   border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius);
@@ -620,11 +579,8 @@ p { margin: 0 0 var(--space-3); }
   color: var(--color-muted);
   background: var(--color-surface);
 }
-
 .empty-state p:last-of-type { margin-bottom: var(--space-4); }
-
 /* --- Tables --- */
-
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -633,166 +589,81 @@ p { margin: 0 0 var(--space-3); }
   border-radius: var(--radius);
   margin-bottom: var(--space-4);
 }
-
-/* Every data table sits in a `.table-scroll` wrapper: a table wider than
-   the page (many columns on a narrow 8:9 window or a phone) scrolls
-   inside it, never the whole page. The table itself stays a real table,
-   so `width: 100%` still fills the wrapper on a wide screen. */
-.table-scroll {
-  position: relative; /* contains .visually-hidden headers, which would widen the page */
-  max-width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-  margin-bottom: var(--space-4);
-  border-radius: var(--radius);
-  -webkit-overflow-scrolling: touch;
-}
-.table-scroll > .data-table { margin-bottom: 0; }
-
-/* (Before 0.4.1:) `display: block` on a <table> (needed for `overflow-x: auto` to let it
-   scroll rather than forcing the whole page body wider — see CLAUDE.md's
-   own "wide content must scroll in its own container" rule) drops out of
-   the normal table-layout algorithm entirely, so `width: 100%` stops
-   meaning anything: the table shrinks to its content's width instead of
-   filling its container, no matter how wide that container is. That's
-   the real cause a bordered table visibly hugging its own columns
-   (leaving empty space before the container's right edge) rather than
-   stretching — not a sizing/spacing tweak anywhere else. A genuinely
-   too-wide table only actually risks that on a narrow viewport, so the
-   block+scroll form is scoped to the same mobile breakpoint the rest of
-   this file already uses; a normal desktop table instead relies on cell
-   content wrapping (the default table-layout algorithm) to stay within
-   its container without ever needing to overflow. */
 .data-table th, .data-table td {
   text-align: left;
   padding: 0.65rem 0.9rem;
   border-bottom: 1px solid var(--color-border);
 }
-
 .data-table th { white-space: nowrap; }
-@media (max-width: 1280px) {
-  .data-table th, .data-table td { padding: 0.55rem 0.65rem; }
-}
-/* Free text in a table ("why", a summary) keeps a readable column width;
-   a narrow window scrolls the table rather than squeezing it to a word
-   per line. */
-.data-table td.text-cell { min-width: 14rem; }
-
+/* A wide table that must never push the page itself sideways. */
+.table-scroll { overflow-x: auto; position: relative; }
+.stat-value small { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
 .data-table th {
   color: var(--color-muted);
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-size: var(--text-xs);
   font-weight: 600;
   background: var(--color-surface-raised);
 }
-
+/* Half a 16:9 screen or a tablet: less air between the columns, and long
+   headings on two lines, so that more of a table fits without scrolling. */
+@container main (width < 74rem) {
+  .data-table th, .data-table td { padding: 0.5rem 0.55rem; }
+  .data-table th { white-space: normal; letter-spacing: 0; font-size: var(--text-xs); }
+  .data-table { font-size: var(--text-md); }
+}
 /* Sticky within a scrolling modal body (#packages-panel/#services-panel) —
    a long, filtered list otherwise scrolls its own column headers out of
    view, which is exactly when they're most useful. `top: 0` is relative to
    whichever ancestor actually scrolls (the modal body), not this table
    itself. */
-.modal-body .data-table th, #packages-panel .data-table th {
+.modal-body .data-table { border-collapse: separate; border-spacing: 0; }
+.modal-body .data-table th {
   position: sticky;
   top: 0;
   z-index: 1;
 }
-
 .data-table tbody tr:last-child td { border-bottom: none; }
 .data-table tbody tr { transition: background var(--transition-fast); }
-.data-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--color-surface-raised) 40%, transparent); }
 .data-table tbody tr:hover { background: var(--color-surface-raised); }
-
-.data-table a { color: var(--color-accent); text-decoration: none; }
-.data-table a:hover { text-decoration: underline; }
-
-.data-table td:has(input[type="checkbox"]),
-.data-table th:has(input[type="checkbox"]) {
+.data-table a { color: var(--color-text); text-decoration: none; }
+.data-table a:hover { color: var(--color-accent-hover); text-decoration: underline; }
+.data-table a.button { text-decoration: none; }
+.data-table a.button:not(.button-secondary) { color: #fff; }
+.data-table a.badge-ok { color: var(--color-ok); }
+.data-table a.badge-warn { color: var(--color-warn); }
+.data-table a.badge-error { color: var(--color-danger); }
+.data-table td:has(input[type="checkbox"]), .data-table th:has(input[type="checkbox"]) {
   width: 2.5rem;
   white-space: normal;
 }
-
 /* --- Badges --- */
-
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
 }
-
+/* A wrapping row of `.badge`s, e.g. the Monitoring tab's per-sensor
+   temperature/fan/S.M.A.R.T. readings — one badge per reading, no fixed
+   count. */
+.badge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
 .badge-ok { background: rgba(70, 191, 138, 0.16); color: var(--color-ok); }
 .badge-warn { background: rgba(224, 171, 74, 0.16); color: var(--color-warn); }
 .badge-error { background: rgba(240, 104, 95, 0.16); color: var(--color-danger); }
-/* Release risk levels 1 (stable) … 5 (broken) — app.db.models.release. */
-.risk-1, .risk-2 { background: rgba(70, 191, 138, 0.16); color: var(--color-ok); }
-.risk-3 { background: rgba(224, 171, 74, 0.16); color: var(--color-warn); }
-.risk-4, .risk-5 { background: rgba(240, 104, 95, 0.16); color: var(--color-danger); }
-.risk-5 { font-weight: 700; }
-.section-title { margin: var(--space-6) 0 var(--space-3); }
-.issue-na { opacity: 0.7; }
-.risk-general { text-decoration: line-through; opacity: 0.7; }
-.nowrap { white-space: nowrap; }
-/* Not rated yet / pending: informational, not an alarm. */
-.badge-pending { background: color-mix(in srgb, var(--color-accent) 16%, transparent); color: var(--color-accent); }
-/* Further sources of the same kind: "community.ui.com 2 3". */
-.source-links .source-more {
-  font-size: 0.78rem;
-  padding: 0 0.35rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-}
-/* The ⚙ link to a console's or device's own settings. */
-.settings-link { color: var(--color-muted); text-decoration: none; font-size: 0.95rem; padding: 0 0.2rem; }
-.settings-link:hover { color: var(--color-accent); }
-/* Settings → AI: one card per provider, side by side on a wide screen. */
-.provider-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: var(--space-4);
-  margin-bottom: var(--space-4);
-}
-.provider-card {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  padding: var(--space-4);
-  background: var(--color-surface-raised);
-  min-width: 0;
-}
-.provider-card.provider-on { border-color: color-mix(in srgb, var(--color-ok) 55%, var(--color-border)); }
-.provider-card h4 { margin-top: 0; }
-.provider-card .form { max-width: none; }
-.waiting-count { font-weight: 600; margin-bottom: 0.2rem; }
-/* `long_text` (partials/_release.html): a long error, folded. */
-.long-text summary { cursor: pointer; list-style: none; }
-.long-text summary::-webkit-details-marker { display: none; }
-.long-text[open] summary { display: none; }
-/* Release stages (app.releases.policy.STAGES); the meaning is the title. */
-abbr.badge { text-decoration: none; cursor: help; }
-.stage-ga { background: rgba(70, 191, 138, 0.16); color: var(--color-ok); }
-.stage-rc { background: rgba(224, 171, 74, 0.16); color: var(--color-warn); }
-.stage-t, .stage-u { background: rgba(240, 104, 95, 0.16); color: var(--color-danger); }
-/* Assessments: the consoles/devices waiting for a release. */
-.waiting-list { font-size: 0.85rem; }
-.waiting-list > div + div { margin-top: 0.15rem; }
-/* The release policy form (partials/_policy.html). */
-.stage-fieldset {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  padding: var(--space-3) var(--space-4);
-  margin: var(--space-3) 0;
-}
-.stage-fieldset legend { padding: 0 var(--space-2); font-weight: 600; }
-.inline-check { display: block; margin: var(--space-1) 0; }
-.subtle-row td { color: var(--color-muted); }
-.source-links { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
-.update-target { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
-
+/* Finished on purpose (a one-shot container that exited 0): quiet, not a problem. */
+.badge-done { background: transparent; color: var(--color-muted); border: 1px dashed var(--color-border-strong); }
 /* A machine tag (app.db.models.machine_tag) — neutral color since a tag
    carries no ok/warn/error meaning of its own, and a link (to that tag's
    filtered machine list) rather than a plain span. */
@@ -805,7 +676,6 @@ abbr.badge { text-decoration: none; cursor: help; }
   transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 .badge-tag:hover { color: var(--color-text); border-color: var(--color-border-strong); }
-
 /* --- Saved machine-list views (app.db.models.saved_machine_view) --- */
 .saved-views {
   display: flex;
@@ -821,48 +691,26 @@ abbr.badge { text-decoration: none; cursor: help; }
   border-radius: 999px;
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
+  & a { text-decoration: none; }
+  & .link-button {
+    font-size: var(--text-base);
+    line-height: 1;
+    color: var(--color-muted);
+    padding: 0 0.15em;
+  }
+  & .link-button:hover { color: var(--color-danger); }
 }
-.saved-view-chip a { text-decoration: none; }
-.saved-view-chip .link-button {
-  font-size: 1rem;
-  line-height: 1;
-  color: var(--color-muted);
-  padding: 0 0.15em;
-}
-.saved-view-chip .link-button:hover { color: var(--color-danger); }
-
-/* --- Machine runbook (Machine.runbook, rendered via the `markdown`
-   Jinja filter — app/web/templating.py) — the panel's own <h2>Runbook</h2>
-   already used the page's h2 size, so headings *inside* the rendered
-   Markdown are scaled down a notch to stay subordinate to it rather than
-   competing at the same size. #}
-.runbook :is(h1, h2, h3, h4) { font-size: 1rem; margin-top: var(--space-4); }
-.runbook :is(h1, h2, h3, h4):first-child { margin-top: 0; }
-.runbook :is(ul, ol) { padding-left: 1.4em; }
-.runbook li { margin-bottom: var(--space-1); }
-.runbook blockquote {
-  margin: var(--space-3) 0;
-  padding: var(--space-1) var(--space-3);
-  border-left: 3px solid var(--color-border-strong);
-  color: var(--color-muted);
-}
-.runbook pre {
-  overflow-x: auto;
-}
-.runbook :is(p, ul, ol, blockquote, pre):last-child { margin-bottom: 0; }
-
 /* --- Live-updates browser notification toggle (static/js/live-updates.js) —
    injected into .page-header, which already lays out as space-between, so
    this naturally lands at the far end next to the machine name. --- */
 .live-notify-toggle {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--color-muted);
   white-space: nowrap;
+  &:hover:not(:disabled) { color: var(--color-text); }
+  &:disabled { cursor: default; opacity: 0.6; }
 }
-.live-notify-toggle:hover:not(:disabled) { color: var(--color-text); }
-.live-notify-toggle:disabled { cursor: default; opacity: 0.6; }
-
 .inline-text-input {
   display: inline-block;
   width: auto;
@@ -872,212 +720,27 @@ abbr.badge { text-decoration: none; cursor: help; }
   color: var(--color-text);
   padding: 0.5rem 0.65rem;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
 }
-
-/* --- A small "More actions" dropdown (native <details>/<summary>, no JS)
-   for a page-header's secondary actions, so the primary button doesn't
-   drown in a wrapping row of 5-6 equally-weighted buttons. Overrides the
-   generic `details` block styling above — this one floats as a menu, not
-   an inline expandable panel. Doesn't auto-close on an outside click
-   (no JS attached); acceptable for an admin-tooling menu that's rare to
-   open and always next to the button that opened it. --- */
-.actions-menu {
-  position: relative;
-  display: inline-block;
-  border: none;
-  background: none;
-  padding: 0;
-  margin: 0;
-}
-.actions-menu > summary {
-  list-style: none;
-}
-.actions-menu > summary::-webkit-details-marker { display: none; }
-.actions-menu > summary::after {
-  content: "▾";
-  margin-left: 0.4em;
-  font-size: 0.75em;
-}
-.actions-menu[open] > summary { margin-bottom: 0; }
-.actions-menu-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + var(--space-1));
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 13rem;
-  padding: var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-md);
-}
-.actions-menu-list a {
-  padding: 0.4rem 0.6rem;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-  color: var(--color-text);
-  text-decoration: none;
-}
-.actions-menu-list a:hover { background: var(--color-surface-raised); }
-
-/* --- The machine list's combined search/filter/display-mode toolbar —
-   one visually distinct bar instead of loose floating controls. --- */
-.machines-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  margin-bottom: var(--space-5);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-}
-.machines-toolbar .search-form { margin-bottom: 0; flex: 1 1 auto; }
-
-.view-mode-toggle {
-  display: flex;
-  gap: var(--space-1);
-  flex-shrink: 0;
-}
-.view-mode-toggle .button,
-.view-mode-toggle .button-secondary {
-  padding: 0.35rem 0.85rem;
-  font-size: 0.85rem;
-}
-
-.machine-compact-list {
-  list-style: none;
-  margin: 0 0 var(--space-4);
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-.machine-compact-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-.machine-compact-row:last-child { border-bottom: none; }
-.machine-compact-row:nth-child(even) {
-  background: color-mix(in srgb, var(--color-surface-raised) 40%, transparent);
-}
-.machine-compact-row:hover { background: var(--color-surface-raised); }
-.machine-compact-name {
-  font-weight: 500;
-  text-decoration: none;
-  margin-right: auto;
-}
-.machine-compact-name:hover { text-decoration: underline; }
-
-.machine-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--space-4);
-  margin-bottom: var(--space-4);
-}
-.machine-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-.machine-card:hover { border-color: var(--color-accent); box-shadow: var(--shadow-md); }
-.machine-card-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.machine-card-name {
-  font-weight: 600;
-  font-size: 1.05rem;
-  text-decoration: none;
-  margin-right: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.machine-card-name:hover { text-decoration: underline; }
-.machine-card-details {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.2em var(--space-2);
-  font-size: 0.88rem;
-  margin: 0;
-}
-.machine-card-details dt { color: var(--color-muted); }
-.machine-card-details dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.machine-card-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-}
-.machine-card-tags { display: flex; flex-wrap: wrap; }
-.machine-card-details-link { align-self: flex-start; margin-top: auto; }
-
-/* --- Cards view's CPU/RAM indicator (machines/list.html's `usage_bar`
-   macro) — the latest monitoring sample only, not a historical sparkline;
-   see `_get_latest_monitoring_by_machine`'s own docstring for why. No
-   inline `style` (CSP): the fill width is one of the fixed `-N0` classes
-   below, picked by rounding to the nearest 10. --- */
-.machine-card-usage { display: flex; flex-direction: column; gap: 0.2rem; }
-.usage-bar { display: flex; align-items: center; gap: var(--space-2); font-size: 0.8rem; }
-.usage-bar-label { color: var(--color-muted); width: 2.2em; flex-shrink: 0; }
-.usage-bar-track {
-  flex: 1 1 auto;
-  height: 0.4rem;
-  background: var(--color-surface-raised);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.usage-bar-fill {
-  display: block;
-  height: 100%;
-  background: var(--color-accent);
-  border-radius: inherit;
-  transition: width var(--transition-fast);
-}
-.usage-bar-value { color: var(--color-muted); width: 2.4em; flex-shrink: 0; text-align: right; }
-.usage-bar-fill-0 { width: 0%; }
-.usage-bar-fill-10 { width: 10%; }
-.usage-bar-fill-20 { width: 20%; }
-.usage-bar-fill-30 { width: 30%; }
-.usage-bar-fill-40 { width: 40%; }
-.usage-bar-fill-50 { width: 50%; }
-.usage-bar-fill-60 { width: 60%; }
-.usage-bar-fill-70 { width: 70%; }
-.usage-bar-fill-80 { width: 80%; }
-.usage-bar-fill-90 { width: 90%; }
-.usage-bar-fill-100 { width: 100%; }
-
+/* The hidden attribute always wins over a component's own display value
+   (a .fleet-card is display:flex — without this, filtering the Dashboard's
+   machine cards set `hidden` on them and nothing disappeared). */
+[hidden] { display: none !important; }
 /* --- Forms --- */
-
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   max-width: 480px;
 }
-
 .form.form-wide { max-width: none; }
-
-.form label { margin-top: var(--space-3); font-size: 0.88rem; color: var(--color-muted); font-weight: 500; }
-
+/* A .panel inside a .form stacks its label/input/textarea the same way the
+   form itself does — as a plain block they flowed inline side by side
+   (the notification rule's Basics panel: a label, then a tiny textarea
+   next to the name field). */
+.form .panel { display: flex; flex-direction: column; gap: var(--space-1); }
+.form .panel textarea { min-height: 4.5rem; }
+.form label { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-muted); font-weight: 500; }
 .form input, .form select, .form textarea {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -1085,48 +748,79 @@ abbr.badge { text-decoration: none; cursor: help; }
   color: var(--color-text);
   padding: 0.55rem 0.7rem;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
-
 .form input:focus-visible, .form select:focus-visible, .form textarea:focus-visible {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px rgba(91, 143, 255, 0.2);
 }
-
 .form input:disabled, .form select:disabled, .form textarea:disabled { opacity: 0.6; }
-
 .form button, .form .button { margin-top: var(--space-4); align-self: flex-start; }
-
-/* A collapsible "advanced" section inside a .form (e.g. a machine's own
-   interval overrides on machines/edit.html) — plain <details>/<summary>
-   would otherwise render with no border or spacing, out of place next to
-   the styled fields around it. */
-.form-advanced {
-  margin: var(--space-3) 0;
-  padding: var(--space-3);
+/* A form's own buttons, side by side: the main one first. */
+.button-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.form .button-row > :is(button, .button) { margin-top: 0; align-self: center; }
+.inline-select {
+  display: inline-block;
+  width: auto;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  padding: 0.5rem 0.65rem;
+  font-family: inherit;
+  font-size: var(--text-md);
 }
-.form-advanced summary { cursor: pointer; font-weight: 500; }
-.form-advanced[open] summary { margin-bottom: var(--space-2); }
-
+/* Until a row is ticked only a hint shows (bulk-select.js). */
+.bulk-bar {
+  margin-top: var(--space-3);
+  & .bulk-when-selected { display: none; }
+  &.has-selection .bulk-when-empty { display: none; }
+  &.has-selection .bulk-when-selected {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  & .button, & .inline-select { height: 2.5rem; box-sizing: border-box; }
+}
+.form + :is(h2, h3) { margin-top: var(--space-6); }
+/* The rule above is meant for a vertical .form's own submit button — it
+   was leaking into a horizontal .page-header-actions row (e.g. the
+   Machines list's "With selected" bulk-actions bar) that happens to sit
+   inside a <form class="form">, pinning its buttons to the row's top
+   while a bare <select> next to them stayed vertically centered on its
+   own container's `align-items: center`. Reset both back to that row's
+   own layout instead. */
+.form .page-header-actions button, .form .page-header-actions .button {
+  margin-top: 0;
+  align-self: center;
+}
 /* --- Detail lists / panels --- */
-
 .detail-list {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-6);
+  & dt { color: var(--color-muted); font-size: var(--text-sm); }
+  & dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 }
-
-.detail-list dt { color: var(--color-muted); font-size: 0.9rem; }
-.detail-list dd { margin: 0; }
+/* A `dt`/`dd` pair sitting side by side gets cramped once the label itself
+   (e.g. "Reachability check interval") is a meaningful fraction of a ~340px
+   content width — stacking each pair reads far better than wrapping
+   mid-value. After the rule above, which would win over it otherwise. */
+@media (max-width: 480px) {
+  .detail-list {
+    grid-template-columns: 1fr;
+    gap: var(--space-1) 0;
+  }
+  .detail-list dt { margin-top: var(--space-2); }
+  .detail-list dt:first-child { margin-top: 0; }
+}
 /* A detail-list as the last thing in a panel would otherwise double up its
    own bottom margin with the panel's own bottom padding (e.g. Settings'
    "Version"/"Background checks" panels, which are nothing but one). */
 .panel .detail-list:last-child { margin-bottom: 0; }
-
 .panel {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -1134,35 +828,21 @@ abbr.badge { text-decoration: none; cursor: help; }
   margin-bottom: var(--space-5);
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
+  & h2 { margin-top: 0; }
+  & h2 + .hint { margin-top: calc(-1 * var(--space-2)); }
+  /* The padding is the gap at the bottom; no margin on top of it. */
+  & > :last-child { margin-bottom: 0; }
 }
-
-.panel h2 { margin-top: 0; }
-/* A touch of the accent on every panel title — the pages are mostly
-   tables, and this is what tells one section from the next at a glance. */
-.panel > h2::before, .panel-group > h2::before, .section-title::before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 0.95em;
-  margin-right: 0.55rem;
-  vertical-align: -0.1em;
-  border-radius: 2px;
-  background: var(--color-accent);
-}
-.panel h2 + .hint { margin-top: calc(-1 * var(--space-2)); }
-
 /* A category grouping several related panels together (e.g. Settings'
    Checks & retention tab, grouped by functional area — Reachability,
    Monitoring, ...) — the heading sits above its panels, un-boxed, so the
    panels themselves stay the visual unit. */
-.panel-group { margin-bottom: var(--space-6); }
-.panel-group h2 { margin-top: 0; margin-bottom: var(--space-3); }
-.panel-group .panel:last-child { margin-bottom: 0; }
-
-.hint { color: var(--color-muted); font-size: 0.88rem; }
-
-/* --- Alerts --- */
-
+.panel-group {
+  margin-bottom: var(--space-6);
+  & h2 { margin-top: 0; margin-bottom: var(--space-3); }
+  & .panel:last-child { margin-bottom: 0; }
+}
+.hint { color: var(--color-muted); font-size: var(--text-sm); }
 /* Icon sits absolutely in reserved left padding rather than as a flex
    sibling of the content — the content can be one <p> or several (e.g. one
    per validation error), and those need to stack normally, not lay out as
@@ -1171,38 +851,31 @@ abbr.badge { text-decoration: none; cursor: help; }
   position: relative;
   border-radius: var(--radius);
   padding: var(--space-3) var(--space-4) var(--space-3) 2.25rem;
-  margin: var(--space-3) 0;
+  margin: var(--space-4) 0;
   border: 1px solid transparent;
+  & p { margin: 0; }
+  & p + p { margin-top: var(--space-2); }
+  &::before {
+    position: absolute;
+    left: var(--space-4);
+    top: var(--space-3);
+    font-weight: 600;
+  }
 }
-
-.alert p { margin: 0; }
-.alert p + p { margin-top: var(--space-2); }
-
-.alert::before {
-  position: absolute;
-  left: var(--space-4);
-  top: var(--space-3);
-  font-weight: 700;
-}
-
 .alert-error { background: rgba(240, 104, 95, 0.1); border-color: rgba(240, 104, 95, 0.4); color: var(--color-text); }
 .alert-error::before { content: "✕"; color: var(--color-danger); }
-
 .alert-warn { background: rgba(224, 171, 74, 0.1); border-color: rgba(224, 171, 74, 0.4); color: var(--color-text); }
 .alert-warn::before { content: "!"; color: var(--color-warn); }
-
 .alert-ok { background: rgba(70, 191, 138, 0.1); border-color: rgba(70, 191, 138, 0.4); color: var(--color-text); }
 .alert-ok::before { content: "✓"; color: var(--color-ok); }
-
 /* --- Dashboard stat tiles --- */
-
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-3);
   margin: var(--space-3) 0;
 }
-
+.panel > .stat-grid:first-child { margin-top: 0; }
 .stat-card {
   display: flex;
   flex-direction: column;
@@ -1213,38 +886,28 @@ abbr.badge { text-decoration: none; cursor: help; }
   transition: border-color var(--transition-fast);
 }
 .stat-card:hover { border-color: var(--color-border-strong); }
-
-.stat-value { font-size: 1.85rem; font-weight: 700; line-height: 1.2; }
-.stat-label { color: var(--color-muted); font-size: 0.82rem; margin-top: var(--space-1); }
-
+.stat-value { font-size: var(--text-2xl); font-weight: 600; line-height: 1.2; }
+.stat-label { color: var(--color-muted); font-size: var(--text-sm); margin-top: var(--space-1); }
 code, pre {
   font-family: "SFMono-Regular", Consolas, monospace;
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
 }
-
 code {
   background: var(--color-surface-raised);
   padding: 0.1em 0.4em;
   border-radius: 4px;
+  overflow-wrap: break-word; /* a long key fingerprint or URL wraps on a phone */
 }
-
+select { max-width: 100%; }
+/* long option labels never widen the page */
 pre {
   background: var(--color-surface-raised);
   padding: var(--space-3);
   border-radius: var(--radius);
   overflow-x: auto;
 }
-
 pre code { background: none; padding: 0; }
-
-/* The Logs tab's journal/file output — can run to thousands of lines
-   (up to MAX_LINE_LIMIT), so it scrolls in place rather than growing the
-   whole page. */
-.log-output { max-height: 32rem; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
-.log-browse-list { list-style: none; margin: 0; padding: 0; }
-.log-browse-entry { padding: var(--space-1) 0; border-bottom: 1px solid var(--color-border); }
-.log-browse-dir a { font-weight: 600; }
-
+/* --- Logs tab (machines/logs.html, static/js/log-viewer.js) --- */
 details {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -1252,23 +915,15 @@ details {
   margin: var(--space-2) 0;
   background: var(--color-surface-raised);
 }
-
 details summary {
   cursor: pointer;
   color: var(--color-muted);
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
   font-weight: 500;
 }
-
 details[open] summary { margin-bottom: var(--space-2); }
-
 details ul { margin: 0; padding-left: 1.2rem; }
-
 hr { border: none; border-top: 1px solid var(--color-border); margin: var(--space-5) 0; }
-
-/* --- Modal (native popover, not a JS-built dialog — see
-   machines/detail.html for why) --- */
-
 /* [popover] resets to display:none plus UA default positioning; override
    both so it centers as a normal overlay card once shown. */
 [popover] {
@@ -1281,11 +936,9 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   max-width: min(90vw, 900px);
   width: 100%;
 }
-
 [popover]::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
-
 .modal-dialog {
   display: flex;
   flex-direction: column;
@@ -1295,7 +948,6 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
-
 .modal-header {
   display: flex;
   align-items: center;
@@ -1305,26 +957,18 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
-
 .modal-title { margin: 0; }
-
 .modal-close {
   background: none;
   border: none;
   color: var(--color-muted);
-  font-size: 1.4rem;
+  font-size: var(--text-xl);
   line-height: 1;
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
 .modal-close:hover { color: var(--color-text); background: var(--color-surface-raised); }
-
-#packages-modal #packages-panel {
-  padding: var(--space-5);
-  overflow-y: auto;
-}
-
 /* Generic modal body — packages-modal predates this and keeps its own
    ID-scoped rule above; every modal added since (the AI "Choose models"
    picker) uses this instead. */
@@ -1332,7 +976,6 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   padding: var(--space-5);
   overflow-y: auto;
 }
-
 .model-search-input {
   display: block;
   width: 100%;
@@ -1342,7 +985,7 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   color: var(--color-text);
   padding: 0.55rem 0.7rem;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: var(--text-md);
   margin-bottom: var(--space-3);
   transition: border-color var(--transition-fast);
 }
@@ -1351,7 +994,6 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px rgba(91, 143, 255, 0.2);
 }
-
 .model-list {
   display: flex;
   flex-direction: column;
@@ -1361,200 +1003,268 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   border-radius: var(--radius);
   margin-bottom: var(--space-3);
 }
-
 .model-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--color-border);
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
   font-family: "SFMono-Regular", Consolas, monospace;
   color: var(--color-text);
+  &:last-child { border-bottom: none; }
+  &:hover { background: var(--color-surface-raised); }
 }
-.model-row:last-child { border-bottom: none; }
-.model-row:hover { background: var(--color-surface-raised); }
-
-/* --- AI chat (app/web/templates/partials/ai_messages_panel.html) --- */
-
+/* The page: a meta row (model, AI command mode), then one panel holding
+   the scrolling chat (newest at the bottom, static/js/ai-chat.js keeps it
+   in view) with the compose box under it. */
+.chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.chat-panel { display: flex; flex-direction: column; gap: var(--space-3); }
+.chat-scroll {
+  max-height: calc(100dvh - 25rem);
+  min-height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--space-2);
+}
+.chat-compose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+.chat-compose textarea { resize: vertical; min-height: 4.5rem; }
+.chat-attach { position: relative; cursor: pointer; margin: 0; flex: none; }
+.chat-attach:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+/* Pictures in a user message: small thumbnails, the full one on click. */
+.chat-pictures { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.chat-picture { display: block; border-radius: var(--radius-sm); overflow: hidden; }
+.chat-picture img {
+  display: block;
+  max-width: 14rem;
+  max-height: 10rem;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+}
+.chat-rename {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+  & summary { cursor: pointer; color: var(--color-muted); font-size: var(--text-sm); }
+  & form { display: flex; gap: var(--space-2); margin-top: var(--space-2); max-width: 36rem; }
+  & input[type="text"] { flex: 1; }
+}
 .chat-log {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-
 .chat-row {
   display: flex;
+  min-width: 0;
 }
-
 .chat-row-user { justify-content: flex-end; }
 .chat-row-assistant { justify-content: flex-start; }
-
+.chat-row-tool { justify-content: center; }
 .chat-bubble {
-  max-width: min(85%, 640px);
+  max-width: min(85%, 720px);
+  min-width: 0;
   border-radius: var(--radius-lg);
   padding: var(--space-3) var(--space-4);
 }
-
+.chat-bubble-wide { max-width: min(100%, 960px); width: 100%; }
 .chat-bubble-user {
   background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface-raised));
   border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
-
 .chat-bubble-assistant {
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
 }
-
 .chat-bubble-role {
-  font-size: 0.75rem;
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   color: var(--color-muted);
   margin-bottom: var(--space-1);
 }
-
+.chat-time { font-weight: 400; text-transform: none; }
 .chat-bubble-content {
   white-space: pre-wrap;
   word-break: break-word;
 }
-
-.chat-bubble-action {
-  margin: var(--space-3) 0 0;
+/* The assistant's answers are Markdown (app.web.templating's
+   `markdown_rich`), so whitespace comes from the HTML, not pre-wrap. */
+.chat-markdown {
+  white-space: normal;
+  line-height: 1.55;
+  & > :first-child { margin-top: 0; }
+  & > :last-child { margin-bottom: 0; }
+  & p, & ul, & ol, & pre, & table, & blockquote { margin: 0 0 var(--space-3); }
+  & ul, & ol { padding-left: 1.4em; }
+  & h1, & h2, & h3, & h4 {
+    font-size: var(--text-base);
+    margin: var(--space-3) 0 var(--space-2);
+  }
+  & pre { white-space: pre-wrap; word-break: break-word; }
+  & blockquote {
+    border-left: 3px solid var(--color-border-strong);
+    padding-left: var(--space-3);
+    color: var(--color-muted);
+  }
+  & table { border-collapse: collapse; display: block; overflow-x: auto; }
+  & th, & td {
+    border: 1px solid var(--color-border);
+    padding: var(--space-1) var(--space-2);
+    text-align: left;
+  }
 }
-.chat-bubble-action:last-child { margin-bottom: 0; }
-
+/* One proposed action. */
+.chat-action {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-left: 4px solid var(--color-warn);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.chat-action p { margin: var(--space-2) 0; }
+.chat-command {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  & pre { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; word-break: break-all; }
+  & .button { flex: none; padding: var(--space-1) var(--space-2); font-size: var(--text-xs); }
+}
+.chat-results td { vertical-align: top; }
+.chat-results details { padding: 0; border: none; background: none; }
+.chat-results summary { cursor: pointer; color: var(--color-muted); }
+.chat-output { max-height: 18rem; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: var(--space-1) 0 0; }
+@container main (width < 37rem) {
+  .chat-panel { padding: var(--space-3) var(--space-2); }
+  .chat-scroll { padding-right: 0; }
+  .chat-bubble { max-width: 100%; padding: var(--space-2) var(--space-3); }
+  .chat-action { padding: var(--space-2); }
+  .chat-command { flex-direction: column; }
+}
 /* The assistant's "still thinking" bubble (app/web/templates/partials/
    ai_messages_panel.html) — dimmed slightly so it visually reads as
    provisional next to already-finished messages above it. */
 .chat-bubble-pending { opacity: 0.85; }
-
 /* --- Dashboard: scheduled fleet summary (Settings -> AI tab) --- */
-.fleet-summary-content {
-  white-space: pre-wrap;
-  word-break: break-word;
-  line-height: 1.6;
+.chat-draft {
+  max-height: 60vh;
+  overflow-y: auto;
 }
-
-/* "Assistant is typing" — three dots, no JS, no inline style (CSP). */
 .chat-typing {
   display: inline-flex;
   gap: 0.3em;
   padding: var(--space-1) 0;
+  & span {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--color-muted);
+    animation: chat-typing-bounce 1.2s infinite ease-in-out;
+  }
+  & span:nth-child(2) { animation-delay: 0.15s; }
+  & span:nth-child(3) { animation-delay: 0.3s; }
 }
-
-.chat-typing span {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: var(--color-muted);
-  animation: chat-typing-bounce 1.2s infinite ease-in-out;
-}
-
-.chat-typing span:nth-child(2) { animation-delay: 0.15s; }
-.chat-typing span:nth-child(3) { animation-delay: 0.3s; }
-
 @keyframes chat-typing-bounce {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
   30% { transform: translateY(-0.25rem); opacity: 1; }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .chat-typing span { animation: none; opacity: 0.8; }
 }
-
-/* --- OS badges (partials/_os_badge.html) --- */
-
-.os-badge {
-  vertical-align: middle;
-  flex: none;
+/* A stack's heading row in a containers table grouped by stack. */
+.data-table tr.group-row td {
+  padding-top: var(--space-3);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-strong);
 }
-
-/* --- Terminal --- */
-
-.terminal-shell {
-  height: 60vh;
-  background: #000;
-  padding: 4px;
-  border-radius: var(--radius-sm);
+.data-table tbody tr.group-row:hover { background: var(--color-surface); }
+.pagination { align-items: center; margin-top: var(--space-3); }
+/* Tables that turn into cards when their box gets narrow (a phone, half
+   a screen): each row a card, each cell "column name: value" with the
+   name from data-label (static/js/docker-table.js fills it in). */
+.table-cards-wrap { container: cards / inline-size; position: relative; }
+/* A table of up to five columns fits a narrow panel as it is: it only turns
+   into cards on a phone. */
+@media (width >= 48rem) {
+  .table-cards-wrap:not(:has(> .table-cards > thead th:nth-child(6))) { container-name: none; }
 }
-
-/* --- Monitoring tab: interactive trend charts ---
-   See macros/charts.html's `trend_chart` macro (markup + data attributes)
-   and static/js/monitoring-chart.js (the hover/scrub behavior). */
-
-.trend-chart-wrap {
-  position: relative;
+/* On a phone the cards scroll with the page, not inside their own box. */
+@media (width < 48rem) {
+  .table-cards-wrap { max-height: none; }
 }
-
-.trend-chart-svg {
-  display: block;
-  cursor: crosshair;
-  touch-action: pan-y;
+@container cards (width < 44rem) {
+  .table-cards, .table-cards tbody, .table-cards tr, .table-cards td { display: block; }
+  /* What a heading does stays above the cards: the box that ticks every
+     row, and sorting. The names themselves are in each card. */
+  .table-cards thead, .table-cards thead th { display: none; }
+  .table-cards thead th:has([data-select-all]) { display: block; padding: 0.2rem; }
+  .table-cards tbody tr {
+    position: relative;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .table-cards tbody tr:last-child { border-bottom: 0; }
+  .table-cards tbody td {
+    position: relative;
+    display: flow-root;
+    padding: 0.2rem 0 0.2rem calc(32cqi + var(--space-2));
+    border: 0;
+    max-width: none;
+    min-height: 1.6rem;
+    white-space: normal;
+  }
+  .table-cards tbody td::before {
+    content: attr(data-label);
+    /* A float, so a heading on two lines makes its row taller instead of
+       running into the next one. */
+    float: left;
+    width: 32cqi;
+    margin-left: calc(-32cqi - var(--space-2));
+    overflow-wrap: break-word;
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+  .table-cards tbody td:empty { display: none; }
+  .table-cards tbody tr.group-row td { border-bottom: 0; }
+  /* Cells with no column name (a checkbox, the name with its buttons)
+     take the whole width. */
+  .table-cards tbody td:not([data-label]), .table-cards tbody td[data-label=""] { padding-left: 0; }
+  .table-cards tbody td:not([data-label])::before, .table-cards tbody td[data-label=""]::before { content: none; }
 }
-
-.trend-chart-cursor {
-  stroke: var(--color-muted);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-}
-
-/* A configured condition-based notification's own trigger level, drawn
-   directly on the chart it's about (macros/charts.html's `trend_chart`,
-   `threshold`/`threshold_label` params) — warn-colored since crossing it
-   is exactly what would fire an alert. */
-.trend-chart-threshold {
-  stroke: var(--color-warn);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 3;
-}
-.trend-chart-threshold-label {
-  fill: var(--color-warn);
-  font-size: 10px;
-}
-
-.trend-chart-tooltip {
+/* Text for screen readers only (e.g. a table's actions column header). */
+.visually-hidden {
   position: absolute;
-  top: 0.25rem;
-  padding: 0.35rem 0.6rem;
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  font-size: 0.8rem;
-  line-height: 1.4;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
-
-.trend-chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.4rem;
-  font-size: 0.8rem;
-  color: var(--color-muted);
-}
-
-.trend-chart-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.trend-chart-swatch {
-  flex: none;
-  border-radius: 2px;
-}
-
-/* --- Live-feel: htmx busy feedback ---
-   A spinner on whatever triggered a request, for as long as it's in
-   flight. Global, not per-element: htmx adds `.htmx-request` to the
-   triggering element automatically, no `hx-indicator` needed. */
-
+/* --- Live-feel: htmx busy/update feedback ---
+   Two small, global cues that make a request-driven page (this whole app)
+   read as responsive rather than static: a spinner on whatever triggered a
+   request, for as long as it's in flight, and a brief highlight flash on
+   content a poll or a live-updates.js push (see app/services/
+   live_updates.py) just swapped in — otherwise a background refresh is
+   silent and easy to miss entirely, which was the literal complaint this
+   was written for ("I click something and then wait, with nothing telling
+   me it's working"). Global, not per-element: htmx adds `.htmx-request` to
+   the triggering element, and ux.js adds `.is-refreshed` to a panel that
+   refreshed itself, with no `hx-indicator` needed anywhere. */
 @keyframes spin { to { transform: rotate(360deg); } }
-
 /* A button mid-request: dim it, swap the cursor, and grow a small spinner
    after its label — reserved space (min-width via padding) so nothing
    reflows when the spinner appears/disappears. */
@@ -1576,50 +1286,210 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   border-color: var(--color-border-strong);
   border-top-color: var(--color-text);
 }
-
 /* Anything else that triggers a request directly (a link, a bare icon
    button) just dims slightly — a spinner glyph would misalign against
    arbitrary inline content. */
 a.htmx-request, .link-button.htmx-request { opacity: 0.6; cursor: progress; }
-
+/* An explicit `hx-indicator` (a "Running…" note): hidden until its request
+   runs. htmx's own stylesheet for this is off (htmx-config
+   `includeIndicatorCSS`), so it lives here. */
+.htmx-indicator { visibility: hidden; opacity: 0; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { visibility: visible; opacity: 1; transition: opacity 200ms ease-in; }
 @media (prefers-reduced-motion: reduce) {
   .button.htmx-request::after { animation: none; }
 }
+/* Freshly swapped-in content flashes from a faint accent tint back to
+   transparent. Every polling/live-push panel's own `hx-swap` carries a
+   `settle:600ms` modifier (see e.g. partials/machine_status.html), which
+   is what ux.js looks for before adding `.is-refreshed`. */
+@keyframes flash-update {
+  from { background-color: color-mix(in srgb, var(--color-accent) 16%, transparent); }
+  to { background-color: transparent; }
+}
+/* Machines list (Table view) in a phone-narrow column: only what's needed to spot a
+   problem — name, status, updates — so those never scroll off-screen;
+   IP/hostname/group/tags/host key stay a tap away on the machine itself
+   (or in the Cards view). The bulk-action bar only appears once something
+   is selected, so its Shutdown button isn't sitting under a thumb on
+   every visit (bulk-select.js toggles `has-selection`). */
+@container main (width < 37rem) {
+  .search-form select, .search-form input[type="search"], .search-form input[type="text"] { max-width: 100%; min-width: 0; }
+  /* A long uppercase header ("AKTUALIZACE") may wrap rather than widen
+     the column past the screen. */
+  .data-table th { white-space: normal; }
+  /* Repeated here: the phone-width padding near the top of this file is
+     declared before the base `.data-table td` rule and so never won. */
+  .data-table th, .data-table td { padding: 0.5rem 0.6rem; }
+}
+/* --- Docker tab (machines/docker/*) --- */
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+.inline-check { display: inline-flex; align-items: center; gap: 0.4em; }
+.form .inline-check { color: var(--color-text); }
+/* --- Machine Overview: live cards, top processes, connectivity test
+   (partials/machine_live.html, machine_processes.html) --- */
+.button-small { padding: 0.25rem 0.7rem; font-size: var(--text-sm); }
+/* --- Disks (app/web/templates/disks) --- */
+@media print {
+  .topbar, .sidebar, .nav-backdrop, nav { display: none !important; }
+  .app-shell { display: block; }
+}
+/* --- "Are you sure?" (static/js/confirm.js) --- */
+.confirm-dialog {
+  max-width: min(30rem, calc(100vw - 2rem));
+  padding: var(--space-5);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.confirm-dialog-message { margin: 0 0 var(--space-5); white-space: pre-line; }
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-dialog[open] { animation: dialog-in 140ms ease-out; }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+/* --- Loading bar (static/js/ux.js) --- */
+@keyframes request-progress {
+  from { transform: scaleX(0.05); }
+  to { transform: scaleX(0.92); }
+}
+/* --- Page to page: see the end of this file (outside the layers) --- */
+.sidebar { view-transition-name: sidebar; }
+.topbar { view-transition-name: topbar; }
+/* --- Settings: the search box and the field a result led to --- */
+.form :target, .panel:target, .panel-group:target > .panel {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.form :target, .panel:target, .panel-group:target { scroll-margin-top: 6rem; }
+/* --- Fingers instead of a mouse ---
+   Small controls get at least 24 px, the smallest target WCAG 2.2 allows. */
+@media (pointer: coarse) {
+  summary, .link-button { min-height: 1.75rem; }
+  .link-button {
+    display: inline-flex;
+    align-items: center;
+  }
+  input[type="checkbox"], input[type="radio"] { width: 1.15rem; height: 1.15rem; }
+}
+}
+/* @layer components */
+/* --- Page to page: a short cross-fade, the menu and top bar stay put ---
+   Kept outside the layers: `@view-transition` is a document-level switch,
+   not a style that should take part in the layer order. The view
+   transition names themselves are with the sidebar/top bar rules above. */
+@media (prefers-reduced-motion: no-preference) {
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 120ms; }
+
+/* --- Releases: levels, stages, verdicts --- */
+/* Levels 1 (stable) to 5 (broken): app.db.models.release. */
+.risk-1, .risk-2, .stage-ga { background: color-mix(in srgb, var(--color-ok) 16%, transparent); color: var(--color-ok); }
+.risk-3, .stage-rc { background: color-mix(in srgb, var(--color-warn) 16%, transparent); color: var(--color-warn); }
+.risk-4, .risk-5, .stage-t, .stage-u { background: color-mix(in srgb, var(--color-danger) 16%, transparent); color: var(--color-danger); }
+.risk-general { text-decoration: line-through; opacity: 0.7; }
+/* Not rated yet: informational, not an alarm. */
+.badge-pending { background: color-mix(in srgb, var(--color-accent) 16%, transparent); color: var(--color-accent); }
+.update-target { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.source-links { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+/* The consoles and devices waiting for a release. */
+.waiting-list { font-size: var(--text-sm); }
+.waiting-count { font-weight: 600; margin-bottom: var(--space-1); }
+.stage-fieldset {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  margin: var(--space-3) 0;
+}
+.stage-fieldset legend { padding: 0 var(--space-2); font-weight: 600; }
+.settings-link { display: inline-flex; padding: var(--space-1); color: var(--color-muted); vertical-align: middle; }
+.settings-link:hover { color: var(--color-accent); }
+
+/* --- Dashboard: what can be updated (dashboard/index.html) --- */
+.verdicts { display: grid; align-items: end; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); margin: 0; }
+.verdicts dt { color: var(--color-muted); font-size: var(--text-sm); }
+.verdicts dd { margin: 0; font-size: 2.6rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.verdict-go { color: var(--color-ok); }
+.verdict-stop { color: var(--color-danger); }
+.verdict-pending { color: var(--color-muted); }
+.verdict-bar { display: block; width: 100%; height: 8px; margin: var(--space-4) 0 0; border-radius: 4px; }
+.verdict-bar rect { fill: currentColor; }
+.release-list { list-style: none; margin: 0; padding: 0; }
+.release-list li { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.release-list li:first-child { border-top: 0; padding-top: 0; }
+.release-list li:last-child { padding-bottom: 0; }
+.release-list p { margin: var(--space-1) 0 0; }
+.release-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.release-line .hint { margin-left: auto; }
+.panel-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 var(--space-5); align-items: start; }
+.fact-line { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-5); }
+.fact-line > div { display: flex; gap: var(--space-2); }
+.fact-line dt { color: var(--color-muted); }
+.fact-line dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* --- Tables and texts --- */
+.data-table td.text-cell { min-width: 14rem; }
+.nowrap { white-space: nowrap; }
+.subtle-row td { color: var(--color-muted); }
+.section-title { margin: var(--space-6) 0 var(--space-3); }
+/* `long_text` (partials/_release.html): a long error, folded. */
+.long-text summary { cursor: pointer; list-style: none; }
+.long-text summary::-webkit-details-marker { display: none; }
+.long-text[open] summary { display: none; }
+
+/* --- Settings, AI: one card per provider --- */
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.provider-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--color-surface-raised);
+  min-width: 0;
+}
+.provider-card.provider-on { border-color: color-mix(in srgb, var(--color-ok) 55%, var(--color-border)); }
+.provider-card h4 { margin-top: 0; }
+.provider-card .form { max-width: none; }
+
+/* --- AI chat --- */
+.chat-bubble-action { margin: var(--space-3) 0 0; }
+.chat-bubble-action:last-child { margin-bottom: 0; }
 
 /* --- Feedback: tooltips, the activity indicator, busy buttons, toasts --- */
-
 /* tooltip.js: every `title`, shown at once and never clipped. */
 .ucc-tooltip {
   position: fixed;
   z-index: 1000;
   max-width: min(22rem, calc(100vw - 8px));
-  padding: 0.4rem 0.6rem;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface-raised);
   color: var(--color-text);
   box-shadow: var(--shadow-sm);
-  font-size: 0.82rem;
+  font-size: var(--text-sm);
   line-height: 1.35;
   pointer-events: none;
 }
-[data-tip] { cursor: help; }
-a[data-tip], button[data-tip], input[data-tip], label[data-tip], summary[data-tip] { cursor: pointer; }
-
-/* activity.js: what runs right now, in the header. */
-.activity-slot { text-decoration: none; color: var(--color-muted); font-size: 0.85rem; }
+/* activity.js: what runs right now, in the top bar. */
+.activity-slot { text-decoration: none; color: var(--color-muted); font-size: var(--text-sm); }
 .activity-slot:empty { display: none; }
-.activity-busy {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.15rem 0.55rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
-  color: var(--color-accent);
-  font-weight: 600;
-}
-.spinner {
+.activity-busy { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-accent); }
+.spinner, .is-busy::before {
   display: inline-block;
   width: 0.8em;
   height: 0.8em;
@@ -1629,40 +1499,22 @@ a[data-tip], button[data-tip], input[data-tip], label[data-tip], summary[data-ti
   animation: ucc-spin 0.8s linear infinite;
 }
 @keyframes ucc-spin { to { transform: rotate(360deg); } }
-
 /* busy.js: a clicked button says it's working. */
-.is-busy { position: relative; pointer-events: none; opacity: 0.85; }
-.is-busy::before {
-  content: "";
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 0.45em;
-  vertical-align: -0.1em;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: ucc-spin 0.8s linear infinite;
-}
-
+.is-busy { pointer-events: none; opacity: 0.85; }
+.is-busy::before { content: ""; margin-right: 0.45em; vertical-align: -0.1em; }
 .toast {
   position: fixed;
-  right: 1rem;
-  bottom: 1rem;
+  right: var(--space-4);
+  bottom: var(--space-4);
   z-index: 1000;
-  padding: 0.6rem 0.9rem;
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--color-ok) 55%, var(--color-border));
   background: var(--color-surface-raised);
-  color: var(--color-text);
   box-shadow: var(--shadow-sm);
   transition: opacity 0.6s ease;
 }
 .toast-hide { opacity: 0; }
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner, .is-busy::before { animation: none; }
-}
-@media (max-width: 1180px) {
-  .activity-text { display: none; }
+@media (prefers-reduced-motion: reduce) { .spinner, .is-busy::before { animation: none; } }
+@media (max-width: 900px) { .activity-text { display: none; } }
 }

@@ -22,7 +22,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.fabric import Fabric
@@ -52,15 +52,6 @@ async def fabrics_visible_to(db: AsyncSession, user: User) -> Select[Fabric]:
     if fabric_ids is not None:
         query = query.where(Fabric.id.in_(fabric_ids))
     return query
-
-
-async def count_visible_fabrics(db: AsyncSession, user: User) -> int:
-    """Counted via `maintain_column_froms=True`: without it, the unrestricted
-    case (no WHERE) silently becomes a bare `SELECT count(*)` that answers 1."""
-    query = await fabrics_visible_to(db, user)
-    return (
-        await db.execute(query.with_only_columns(func.count(), maintain_column_froms=True))
-    ).scalar_one()
 
 
 async def can_see_fabric_id(db: AsyncSession, user: User, fabric_id: uuid.UUID | None) -> bool:

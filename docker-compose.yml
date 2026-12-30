@@ -21,44 +21,57 @@ x-app-image: &app-image
     # wiki/Architecture.md.
     TZ: ${TZ:-UTC}
   restart: unless-stopped
+  # The app runs as an unprivileged user on port 8080 and needs no Linux
+  # capability at all, so drop them all and forbid regaining any through a
+  # setuid binary.
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  # The image's own files can't be changed from inside a running container.
+  # ucc keeps everything in PostgreSQL and writes only to a small in-memory
+  # /tmp. Set UCC_READ_ONLY=false in .env if something of your own needs to
+  # write into the container.
+  read_only: ${UCC_READ_ONLY:-true}
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  # A runaway fork can't exhaust the host's process table.
+  pids_limit: ${UCC_PIDS_LIMIT:-512}
 
+# Most memory and CPU each container may use. Every number comes from .env
+# (<SERVICE>_MEM_LIMIT, <SERVICE>_CPUS) and defaults to what about 50 UniFi devices
+# need; 0 = no limit. How to size a bigger fleet: wiki/Host-Requirements.
+# Docker refuses to start a container with more CPUs than the host has, so
+# no default goes above 1.
 services:
   db:
     # Pinned to an exact patch version on purpose — the floating "18" tag
     # would silently pull newer minor releases on a rebuild. Bump this
     # deliberately (and re-test) rather than letting it happen implicitly.
     image: postgres:18.7
+    mem_limit: ${DB_MEM_LIMIT:-512m}
+    cpus: ${DB_CPUS:-1.0}
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
       TZ: ${TZ:-UTC}
-    # Tuned out of the box for a modest deployment (see
-    # wiki/Host-Requirements.md's Quick reference table) on a modest host —
-    # not Postgres' own stock defaults (128MB/4GB/4MB/64MB/0.2/0.1), which
-    # assume either a tiny local dev instance or a dedicated DB server with
-    # GBs to spare. shared_buffers/maintenance_work_mem/work_mem below are
-    # sized to stay well under ~512MB of Postgres' own RAM use at this
-    # fleet size (shared_buffers is allocated once at startup;
-    # maintenance_work_mem/work_mem are per-operation ceilings, not
-    # standing allocations) rather than the stock "assume a big dedicated
-    # box" numbers. The two autovacuum_*_scale_factor values are lower
-    # than stock so autovacuum keeps up with this app's own nightly
-    # retention purges (monitoring/audit/notification-log tables can lose
-    # a large fraction of their rows in one purge run). Override any of
-    # these via .env for a bigger fleet/host — see wiki/Host-Requirements.md's
-    # Postgres tuning section for how to size them up.
+    # Sized for DB_MEM_LIMIT; override through .env, see
+    # wiki/Host-Requirements. Autovacuum runs more often than stock so it
+    # keeps up with the nightly retention purges.
     command:
       - postgres
       - -c
-      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB}
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
       - -c
-      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-768MB}
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-384MB}
       - -c
       - work_mem=${POSTGRES_WORK_MEM:-8MB}
       - -c
-      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-128MB}
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-64MB}
       - -c
       - autovacuum_vacuum_scale_factor=${POSTGRES_AUTOVACUUM_VACUUM_SCALE_FACTOR:-0.05}
       - -c
@@ -86,6 +99,10 @@ services:
   redis:
     # Same reasoning as the Postgres image above — pinned to an exact patch.
     image: redis:8.12.2
+    mem_limit: ${REDIS_MEM_LIMIT:-128m}
+    cpus: ${REDIS_CPUS:-0.5}
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
@@ -97,6 +114,9 @@ services:
     # image's own entrypoint, which still drops to the `redis` user and
     # leaves redis-server as PID 1 (clean shutdown, same /data dir).
     # `"` and `\` are escaped for Redis' quoted-string config syntax.
+    #
+    # maxmemory stays below the container's limit, so a full queue is a
+    # clear error in the logs instead of a killed Redis.
     secrets:
       - redis_password
     command:
@@ -107,7 +127,7 @@ services:
         mkdir -p /run/redis-config
         umask 077
         password="$$(sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' /run/secrets/redis_password)"
-        printf 'requirepass "%s"\n' "$$password" > /run/redis-config/redis.conf
+        printf 'requirepass "%s"\nmaxmemory ${REDIS_MAXMEMORY:-96mb}\n' "$$password" > /run/redis-config/redis.conf
         exec docker-entrypoint.sh redis-server /run/redis-config/redis.conf
     volumes:
       - redis_data:/data
@@ -121,6 +141,8 @@ services:
 
   migrate:
     <<: *app-image
+    mem_limit: ${MIGRATE_MEM_LIMIT:-512m}
+    cpus: ${MIGRATE_CPUS:-1.0}
     restart: "no"
     command: ["alembic", "upgrade", "head"]
     depends_on:
@@ -129,6 +151,8 @@ services:
 
   web:
     <<: *app-image
+    mem_limit: ${WEB_MEM_LIMIT:-512m}
+    cpus: ${WEB_CPUS:-1.0}
     ports:
       # Host port is configurable via APP_PORT in .env (default 8080); the
       # container always listens on 8080 internally. Published on all
@@ -156,15 +180,15 @@ services:
   # replicas — every task is idempotent enough for that, and Redis hands each
   # message to exactly one worker.
   #
-  # --concurrency defaults to 10, the previous queue's own ceiling of jobs in
-  # flight — raise it via CELERY_WORKER_CONCURRENCY in .env for a larger
-  # deployment (see wiki/Host-Requirements.md's capacity-planning math for how to
-  # size this against CPU/memory and DB_POOL_SIZE together — more workers
-  # means more concurrent DB connections too). Each concurrency slot is a
-  # forked child process, which rebuilds its own DB engine after the fork —
-  # see app/tasks/celery_app.py for why that matters.
+  # Up to CELERY_WORKER_CONCURRENCY (default 4) jobs run at once, each in its
+  # own forked child. The worker grows to that many only while jobs wait and
+  # shrinks back to CELERY_WORKER_MIN_CONCURRENCY (default 1) when quiet.
+  # Raise the maximum together with WORKER_MEM_LIMIT for a bigger fleet, see
+  # wiki/Host-Requirements.
   worker:
     <<: *app-image
+    mem_limit: ${WORKER_MEM_LIMIT:-1g}
+    cpus: ${WORKER_CPUS:-1.0}
     command:
       [
         "celery",
@@ -172,7 +196,7 @@ services:
         "app.tasks.celery_app",
         "worker",
         "--loglevel=info",
-        "--concurrency=${CELERY_WORKER_CONCURRENCY:-10}",
+        "--autoscale=${CELERY_WORKER_CONCURRENCY:-4},${CELERY_WORKER_MIN_CONCURRENCY:-1}",
       ]
     # The image's HEALTHCHECK probes the web server, which a worker doesn't
     # run — ask Celery whether this worker answers instead.
@@ -203,7 +227,9 @@ services:
   # at startup, so restart this service after changing them.
   beat:
     <<: *app-image
-    command: ["celery", "-A", "app.tasks.celery_app", "beat", "--loglevel=info"]
+    mem_limit: ${BEAT_MEM_LIMIT:-256m}
+    cpus: ${BEAT_CPUS:-0.25}
+    command: ["celery", "-A", "app.tasks.celery_app", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
     # Beat serves nothing to probe; without this it inherits the image's
     # web-server HEALTHCHECK and always shows "unhealthy".
     healthcheck:

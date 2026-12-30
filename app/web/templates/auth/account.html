@@ -7,7 +7,7 @@
 
   {% if errors %}
     <div class="alert alert-error">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -121,8 +121,8 @@
       {% endif %}
 
       {% if webauthn_credentials %}
-        <div class="table-scroll">
-        <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr><th>{{ t(request, "roles.table.name") }}</th><th>{{ t(request, "account.passkeys.type") }}</th><th>{{ t(request, "account.passkeys.added") }}</th><th>{{ t(request, "account.passkeys.last_used") }}</th><th></th></tr>
           </thead>

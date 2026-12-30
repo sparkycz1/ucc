@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -144,7 +145,30 @@ def get_locale(code: str | None, *, default: str | None = None) -> Locale:
     return locales[DEFAULT_LOCALE_CODE]
 
 
-def translate(locale: Locale, key: str, **kwargs: object) -> str:
+def plural_category(code: str, count: int) -> str:
+    """The CLDR cardinal plural category of an integer `count` in locale
+    `code` — only the integer rules, since counts here are always whole.
+    Czech (and Slovak): 1 -> one, 2-4 -> few, everything else (0, 5+) ->
+    other. English and any language without its own rule here: 1 -> one,
+    else other."""
+    n = abs(count)
+    if code in ("cs", "sk"):
+        if n == 1:
+            return "one"
+        if 2 <= n <= 4:
+            return "few"
+        return "other"
+    return "one" if n == 1 else "other"
+
+
+def _lookup(locale: Locale, key: str) -> str | None:
+    template = locale.strings.get(key)
+    if template is None and locale.code != DEFAULT_LOCALE_CODE:
+        template = _registry()[DEFAULT_LOCALE_CODE].strings.get(key)
+    return template
+
+
+def translate(locale: Locale, key: str, /, **kwargs: object) -> str:
     """`locale`'s own string for `key`, falling back to the default
     locale's, falling back to the literal key itself — see module
     docstring. `**kwargs` are `str.format`-substituted into the result
@@ -152,9 +176,13 @@ def translate(locale: Locale, key: str, **kwargs: object) -> str:
     string like `"Hello, {name}!"`); a template referencing a placeholder
     no caller supplied is returned unsubstituted rather than raising —
     a translation typo should never break a page render."""
-    template = locale.strings.get(key)
-    if template is None and locale.code != DEFAULT_LOCALE_CODE:
-        template = _registry()[DEFAULT_LOCALE_CODE].strings.get(key)
+    template: str | None = None
+    count = kwargs.get("count")
+    if isinstance(count, int) and not isinstance(count, bool):
+        # A plural form in this locale first, then the plain key.
+        template = locale.strings.get(f"{key}.{plural_category(locale.code, count)}")
+    if template is None:
+        template = _lookup(locale, key)
     if template is None:
         return key
     if not kwargs:
@@ -163,3 +191,47 @@ def translate(locale: Locale, key: str, **kwargs: object) -> str:
         return template.format(**kwargs)
     except (KeyError, IndexError):
         return template
+
+
+# `message.*`: the texts the app itself produces in English deep inside
+# validation and background jobs, where no request (and so no language)
+# is known — the audit log and the web share them.
+_MESSAGE_PREFIX = "message."
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+_MAX_MESSAGE_LENGTH = 1000
+
+
+@lru_cache
+def _message_index() -> tuple[dict[str, str], list[tuple[str, re.Pattern[str], str]]]:
+    """English text -> key, for messages with nothing to fill in, and
+    `(fixed beginning, pattern, key)` for those with a `{placeholder}`."""
+    exact: dict[str, str] = {}
+    patterns: list[tuple[str, re.Pattern[str], str]] = []
+    for key, text in _registry()[DEFAULT_LOCALE_CODE].strings.items():
+        if not key.startswith(_MESSAGE_PREFIX):
+            continue
+        parts = _PLACEHOLDER.split(text)  # fixed text, name, fixed text, ...
+        if len(parts) == 1:
+            exact[text] = key
+            continue
+        pattern = "".join(
+            f"(?P<{part}>.+)" if index % 2 else re.escape(part) for index, part in enumerate(parts)
+        )
+        patterns.append((parts[0], re.compile(pattern), key))
+    return exact, patterns
+
+
+def translate_message(locale: Locale, message: str) -> str:
+    """`message` — one of the app's own English texts — in `locale`.
+    Anything it doesn't know (what a server or a library said) comes
+    back unchanged."""
+    message = message.removeprefix("Value error, ")  # pydantic's own prefix
+    if locale.code == DEFAULT_LOCALE_CODE or len(message) > _MAX_MESSAGE_LENGTH:
+        return message
+    exact, patterns = _message_index()
+    if key := exact.get(message):
+        return translate(locale, key)
+    for beginning, pattern, key in patterns:
+        if message.startswith(beginning) and (match := pattern.fullmatch(message)):
+            return translate(locale, key, **match.groupdict())
+    return message

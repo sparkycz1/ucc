@@ -7,15 +7,17 @@
 
   {% if errors %}
     <div class="alert alert-error">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
   <form method="post" action="/fabrics/{{ fabric.id }}/edit" class="form" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% include "fabrics/_form_fields.html" %}
-    <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-    <a class="button button-secondary" href="/fabrics/{{ fabric.id }}">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+      <a class="button button-secondary" href="/fabrics/{{ fabric.id }}">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 
   <section class="panel">

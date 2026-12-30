@@ -151,16 +151,16 @@
 
     function render() {
       if (Notification.permission === "denied") {
-        button.textContent = "🔕 " + text("blocked", "Notifications blocked");
+        button.textContent = text("blocked", "Notifications blocked");
         button.disabled = true;
         button.title = text("blocked-hint", "Blocked in this browser's site settings.");
         return;
       }
       if (Notification.permission === "granted" && notificationsWanted()) {
-        button.textContent = "🔔 " + text("on", "Notifications on");
+        button.textContent = text("on", "Notifications on");
         button.title = text("on-hint", "Click to turn off background notifications for this Fabric's page.");
       } else {
-        button.textContent = "🔔 " + text("enable", "Enable notifications");
+        button.textContent = text("enable", "Enable notifications");
         button.title = text("enable-hint", "Get a browser notification when this page updates while backgrounded.");
       }
     }

@@ -2,7 +2,7 @@
 
 Run (both handled by docker-compose.yml — the `worker` and `beat` services):
 
-    celery -A app.tasks.celery_app worker --loglevel=info --concurrency=10
+    celery -A app.tasks.celery_app worker --loglevel=info --autoscale=4,1
     celery -A app.tasks.celery_app beat   --loglevel=info
 
 Broker *and* result backend are the same Redis instance the rest of the app
@@ -55,6 +55,7 @@ stable contract, not a coincidence.
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 import sys
 from datetime import timedelta
@@ -62,7 +63,12 @@ from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab
-from celery.signals import beat_init, worker_process_init, worker_ready
+from celery.signals import (
+    beat_init,
+    worker_before_create_process,
+    worker_process_init,
+    worker_ready,
+)
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -205,6 +211,10 @@ celery_app.conf.update(
     # thousands, a full day's worth of these unread results sitting in Redis
     # is pure waste — one hour is more than enough headroom.
     result_expires=3600,
+    # Replace a child after N tasks or once a task leaves it above N KiB
+    # resident (checked after each task, so a running one is never cut short).
+    worker_max_tasks_per_child=settings.celery_worker_max_tasks_per_child or None,
+    worker_max_memory_per_child=(settings.celery_worker_max_memory_per_child_mb * 1024) or None,
 )
 
 # --- Periodic work (Celery Beat) ---------------------------------------------
@@ -293,6 +303,19 @@ def _on_worker_ready(sender: Any = None, **kwargs: Any) -> None:
         logger.warning("Could not clear the AI assessment slots at worker start")
 
 
+@worker_before_create_process.connect
+def _freeze_parent_heap(**kwargs: object) -> None:
+    """Runs in the worker's parent just before it forks a child.
+
+    The imported app is shared with each child copy-on-write, but CPython's
+    collector writes into every object it scans, which gives each child its
+    own full copy. `gc.freeze()` keeps those pages out of the collector's
+    reach, so they stay shared.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 @worker_process_init.connect
 def _init_worker_process(**kwargs: Any) -> None:
     """Per-forked-child setup. See this module's docstring for the full why.
@@ -323,6 +346,7 @@ def _init_worker_process(**kwargs: Any) -> None:
         child_settings.database_url,
         poolclass=NullPool,
         echo=False,
+        hide_parameters=True,  # see app/db/session.py
     )
     db_session.AsyncSessionLocal = async_sessionmaker(
         bind=db_session.engine,

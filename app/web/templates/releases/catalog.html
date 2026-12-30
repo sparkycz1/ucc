@@ -42,8 +42,8 @@
       {% if group.kind != 'app' %}
         <p class="hint">{{ t(request, "catalog.models") }}: {% for product in group.products %}<span title="{{ product }}">{{ model_names.get(product, product) }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
       {% endif %}
-      <div class="table-scroll">
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, "fabrics.table.version") }}</th>

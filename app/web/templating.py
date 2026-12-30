@@ -18,15 +18,20 @@ from markupsafe import Markup
 from app.core.config import get_settings
 from app.core.url_redaction import redact_url, redact_url_in_text
 from app.core.version import APP_VERSION, get_git_commit
-from app.i18n import get_locale
+from app.i18n import get_locale, translate_message
 from app.i18n import translate as _translate
 from app.releases.versions import normalize_version
+from app.services import ui_theme
 from app.web.branding import favicon_href, logo_src
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+# The lines that only hold `{% if %}`, `{% for %}` and the like leave nothing
+# behind in the page. Every row of a long table repeats them.
+templates.env.trim_blocks = True
+templates.env.lstrip_blocks = True
 templates.env.autoescape = True
 
 
@@ -124,8 +129,6 @@ def t(request: Request, key: str, **kwargs: object) -> str:
     return _translate(locale, key, **kwargs)
 
 
-
-
 @lru_cache
 def static_url(path: str) -> str:
     """`{{ static_url("css/style.css") }}` — the file's URL with a hash of
@@ -136,6 +139,24 @@ def static_url(path: str) -> str:
     return f"/static/{path}?v={digest}"
 
 
+def message_text(request: Request, message: object) -> str:
+    """An error made in English somewhere without a request at hand (form
+    validation, a background job), in the reader's language: see
+    `app.i18n.translate_message`."""
+    locale = getattr(request.state, "locale", None) or get_locale(None)
+    return translate_message(locale, str(message))
+
+
+templates.env.globals["message_text"] = message_text
+
+
+def _ui_theme(request: Request) -> str:
+    """`dark`, `light` or `system` for this browser (`app.services.ui_theme`)."""
+    return ui_theme.normalize(request.cookies.get("theme"))
+
+
+templates.env.globals["ui_theme"] = _ui_theme
+templates.env.globals["ui_theme_next"] = ui_theme.NEXT
 templates.env.globals["static_url"] = static_url
 templates.env.globals["t"] = t
 templates.env.globals["logo_src"] = logo_src

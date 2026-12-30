@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pyotp
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 
 from app.auth.security import hash_password
 from app.auth.sessions import SESSION_COOKIE_NAME, create_session

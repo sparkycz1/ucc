@@ -37,7 +37,9 @@ from app.db.session import get_db
 
 CSRF_COOKIE_NAME = "csrftoken"
 CSRF_FORM_FIELD = "csrf_token"
-_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 8
+# As long as a session can last: a page left open longer than the cookie had
+# its next button rejected although the user was signed in.
+_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 
 def _session_binding(request: Request) -> str:
@@ -121,7 +123,11 @@ async def verify_csrf(request: Request, db: AsyncSession = Depends(get_db)) -> N
     if (
         not cookie_token
         or not form_token
-        or not secrets.compare_digest(str(form_token), cookie_token)
+        or not secrets.compare_digest(
+            # Bytes: `compare_digest` raises on non-ASCII text, a 500 for junk.
+            str(form_token).encode(errors="replace"),
+            cookie_token.encode(errors="replace"),
+        )
         or not is_token_bound_to_request(request, cookie_token)
     ):
         # Imported lazily: app.audit -> app.db.session -> app.core.config

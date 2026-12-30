@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from celery.app.task import Task
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -153,7 +153,11 @@ class FakeRedis:
     async def get(self, key: str) -> str | None:
         return self._values.get(key)
 
-    async def set(self, key: str, value: str, ex: int | None = None) -> bool:
+    async def set(
+        self, key: str, value: str, ex: int | None = None, nx: bool = False
+    ) -> bool | None:
+        if nx and key in self._values:
+            return None
         self._values[key] = value
         return True
 
